@@ -4,12 +4,25 @@ using AdminApi.Data;
 using AdminApi.Discarding;
 using AdminApi.Failures;
 using AdminApi.Resending;
+using AdminApi.Situation;
 using Microsoft.AspNetCore.Builder;
 
 namespace IntegrationTests.Support;
 
 static class ConsoleClient
 {
+    public static Task<Status> GetStatus(this WebApplication console) => console.Read<Status>("api/status");
+
+    /// <summary>Waits until the console shows exactly this, worst first.</summary>
+    public static async Task<Status> Shows(this WebApplication console, params ConditionKind[] kinds)
+    {
+        var status = await console.GetStatus();
+        await Eventually.Is(
+            async () => (status = await console.GetStatus()).Conditions.Select(condition => condition.Kind).SequenceEqual(kinds),
+            () => $"[{string.Join(", ", kinds)}], got [{string.Join(", ", status.Conditions)}]");
+        return status;
+    }
+
     public static Task<FailureGroup[]> GetGroups(this WebApplication console) => console.Read<FailureGroup[]>("api/failures");
 
     /// <summary>Waits until there is one group and it has this many open failures.</summary>

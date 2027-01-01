@@ -13,7 +13,7 @@ public sealed class ManagementApi
     static readonly JsonSerializerOptions SnakeCase = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     readonly HttpClient _http;
-    readonly string _queues;
+    readonly string _host;
 
     public ManagementApi(HttpClient http, IOptions<RabbitMqOptions> options)
     {
@@ -23,14 +23,41 @@ public sealed class ManagementApi
         _http.Timeout = TimeSpan.FromSeconds(1.5);
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{rabbit.Username}:{rabbit.Password}")));
-        _queues = $"api/queues/{Uri.EscapeDataString(rabbit.VirtualHost)}?columns=name,messages_ready,messages_unacknowledged,consumers";
+        _host = Uri.EscapeDataString(rabbit.VirtualHost);
     }
 
-    public async Task<IReadOnlyList<QueueDepth>> Queues(CancellationToken cancel) =>
-        await _http.GetFromJsonAsync<QueueDepth[]>(_queues, SnakeCase, cancel) ?? [];
+    public async Task<IReadOnlyList<QueueDepth>> Queues(CancellationToken cancel)
+    {
+        var totals = Totals(cancel);
+        var consumers = Get<Consumer>($"api/consumers/{_host}", cancel);
+        await Task.WhenAll(totals, consumers);
+
+        var readers = (await consumers).CountBy(consumer => consumer.Queue.Name).ToDictionary();
+        return [.. (await totals).Select(queue => new QueueDepth(
+            queue.Name, queue.MessagesReady, queue.MessagesUnacknowledged, readers.GetValueOrDefault(queue.Name)))];
+    }
 
     public async Task<IEnumerable<string>> FailureQueues(CancellationToken cancel) =>
-        (await Queues(cancel)).Select(queue => queue.Name).Where(name => FailedMessage.OriginOf(name) is not null);
+        (await Totals(cancel)).Select(queue => queue.Name).Where(name => FailedMessage.OriginOf(name) is not null);
+
+    /// <summary>
+    /// Without the statistics the counts come from the queue itself. With them they come from a
+    /// table that is filled every five seconds, and the screen would show old numbers as current.
+    /// </summary>
+    Task<QueueTotals[]> Totals(CancellationToken cancel) =>
+        Get<QueueTotals>($"api/queues/{_host}?disable_stats=true&enable_queue_totals=true", cancel);
+
+    async Task<T[]> Get<T>(string path, CancellationToken cancel) => await _http.GetFromJsonAsync<T[]>(path, SnakeCase, cancel) ?? [];
+
+    sealed record QueueTotals(string Name, int MessagesReady, int MessagesUnacknowledged);
+
+    sealed record Consumer(QueueName Queue);
+
+    sealed record QueueName(string Name);
 }
 
-public sealed record QueueDepth(string Name, int MessagesReady, int MessagesUnacknowledged, int Consumers);
+/// <param name="Consumers">The broker takes up to five seconds to mention a new one.</param>
+public sealed record QueueDepth(string Name, int MessagesReady, int MessagesUnacknowledged, int Consumers)
+{
+    public int Total => MessagesReady + MessagesUnacknowledged;
+}

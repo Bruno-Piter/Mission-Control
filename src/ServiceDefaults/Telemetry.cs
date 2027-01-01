@@ -8,7 +8,8 @@ namespace ServiceDefaults;
 
 public static class Telemetry
 {
-    public static void AddTelemetry(this WebApplicationBuilder builder, string service)
+    /// <param name="polled">A path that is asked for all the time and would only bury the traces that matter.</param>
+    public static void AddTelemetry(this WebApplicationBuilder builder, string service, string polled = "/health")
     {
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(service))
@@ -17,7 +18,7 @@ public static class Telemetry
                 tracing
                     .SetSampler(new ParentBasedSampler(new DropPollingLoops()))
                     .AddAspNetCoreInstrumentation(options =>
-                        options.Filter = context => !context.Request.Path.StartsWithSegments("/health"))
+                        options.Filter = context => !context.Request.Path.StartsWithSegments("/health") && !context.Request.Path.StartsWithSegments(polled))
                     .AddHttpClientInstrumentation()
                     .AddSource("MassTransit");
 

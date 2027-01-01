@@ -1,0 +1,71 @@
+namespace AdminApi.Situation;
+
+/// <summary>What the console warns about, worst first.</summary>
+public enum ConditionKind
+{
+    DatabaseDown,
+    BrokerDown,
+    ServiceDown,
+
+    /// <summary>Messages that failed and will not go through by themselves.</summary>
+    Failures,
+
+    /// <summary>Accepted orders with no result, and nothing in any queue or failure to explain why.</summary>
+    LostOrders,
+
+    /// <summary>Messages retrying until something outside answers again.</summary>
+    Waiting,
+
+    /// <summary>The process answers and is not reading its queue.</summary>
+    Disconnected,
+
+    /// <summary>Failures still in the broker, which the console should have stored by now.</summary>
+    UnreadFailures,
+
+    /// <summary>Events saved with their orders that the broker is not taking.</summary>
+    EventsNotSent,
+
+    Resending
+}
+
+public enum Severity
+{
+    /// <summary>Will not recover by itself.</summary>
+    Fault,
+
+    /// <summary>Recovers by itself.</summary>
+    Caution,
+
+    /// <summary>Somebody is already dealing with it.</summary>
+    Active
+}
+
+/// <param name="Subject">The service, queue or order it is about.</param>
+/// <param name="Count">How many messages or orders are affected, when that can be counted.</param>
+/// <param name="Since">When the source knows it. Otherwise it counts from the first time it was seen.</param>
+public sealed record Condition(ConditionKind Kind, string Subject, int Count = 0, DateTimeOffset? Since = null, string? Reason = null)
+{
+    public Severity Severity => Kind.Severity();
+}
+
+public static class Conditions
+{
+    public static Severity Severity(this ConditionKind kind) => kind switch
+    {
+        <= ConditionKind.LostOrders => Situation.Severity.Fault,
+        < ConditionKind.Resending => Situation.Severity.Caution,
+        _ => Situation.Severity.Active
+    };
+
+    /// <summary>
+    /// How long it has to last before it is shown. A deploy, a reconnection or a slow answer looks
+    /// like an outage for a few seconds.
+    /// </summary>
+    public static TimeSpan Patience(this ConditionKind kind) => TimeSpan.FromSeconds(kind switch
+    {
+        ConditionKind.DatabaseDown or ConditionKind.BrokerDown => 3,
+        ConditionKind.ServiceDown or ConditionKind.LostOrders or ConditionKind.UnreadFailures or ConditionKind.EventsNotSent => 10,
+        ConditionKind.Disconnected => 15,
+        _ => 0
+    });
+}

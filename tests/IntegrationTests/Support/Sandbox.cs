@@ -37,7 +37,11 @@ public sealed class Sandbox : IAsyncDisposable
         DefaultRequestHeaders = { Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(Broker.UserInfo))) }
     };
 
+    // Refuses connections, which is what a service that is not running does.
+    const string Nowhere = "http://127.0.0.1:1";
+
     readonly string _name = $"test-{Guid.NewGuid():N}"[..13];
+    readonly Dictionary<string, string> _addresses = [];
     readonly List<WebApplication> _services = [];
     readonly List<Wire> _wires = [];
     readonly HashSet<string> _databases = [];
@@ -57,7 +61,7 @@ public sealed class Sandbox : IAsyncDisposable
         using var created = await Admin.PutAsJsonAsync($"api/vhosts/{sandbox._name}", new { });
         created.EnsureSuccessStatusCode();
 
-        sandbox._provider = await sandbox.Start(SimulatorHost.Build, new() { ["IgnoreKeys"] = providerIgnoresKeys.ToString() });
+        sandbox._provider = await sandbox.Start(SimulatorHost.Build, "PaymentSimulator", new() { ["IgnoreKeys"] = providerIgnoresKeys.ToString() });
         await sandbox._bus.StartAsync();
         return sandbox;
     }
@@ -70,19 +74,30 @@ public sealed class Sandbox : IAsyncDisposable
     public LedgerTotals Ledger => _provider.Services.GetRequiredService<Ledger>().Totals();
 
     public Task<WebApplication> StartOrders(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
-        Start(OrdersHost.Build, Settings("orders", broker, database), configure);
+        Start(OrdersHost.Build, "OrderApi", Settings("orders", broker, database), configure);
 
     public Task<WebApplication> StartBilling(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
-        Start(BillingHost.Build, Settings("billing", broker, database), configure);
+        Start(BillingHost.Build, "BillingWorker", Settings("billing", broker, database), configure);
 
     public Task<WebApplication> StartNotifier(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
-        Start(NotifierHost.Build, Settings("notices", broker, database), configure);
+        Start(NotifierHost.Build, "NotifierWorker", Settings("notices", broker, database), configure);
 
-    public Task<WebApplication> StartConsole(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
-        Start(AdminHost.Build, Settings("console", broker, database), configure);
+    /// <summary>Knows the services that were started before it. The others do not answer.</summary>
+    public Task<WebApplication> StartConsole(
+        Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null, Wire? management = null)
+    {
+        var settings = Settings("console", broker, database);
+        foreach (var service in new[] { "OrderApi", "BillingWorker", "NotifierWorker" })
+            settings[$"Services:{service}"] = _addresses.GetValueOrDefault(service, Nowhere);
+        if (management is not null)
+            settings["RabbitMQ:Management"] = $"http://{Wire.Host}:{management.Port}";
+        return Start(AdminHost.Build, "AdminApi", settings, configure);
+    }
 
     /// <summary>A connection that can be cut while a service is using it.</summary>
     public Wire WireToBroker() => Keep(new Wire(Broker.Host, Broker.Port));
+
+    public Wire WireToManagement() => Keep(new Wire(Management.Host, Management.Port));
 
     public Wire WireToDatabase() => Keep(new Wire(Database.Host!, Database.Port));
 
@@ -174,6 +189,7 @@ public sealed class Sandbox : IAsyncDisposable
 
     async Task<WebApplication> Start(
         Func<string[], Action<WebApplicationBuilder>?, WebApplication> build,
+        string name,
         Dictionary<string, string?> settings,
         Action<WebApplicationBuilder>? configure = null)
     {
@@ -188,6 +204,7 @@ public sealed class Sandbox : IAsyncDisposable
         });
         _services.Add(service);
         await service.StartAsync();
+        _addresses[name] = service.Urls.First();
         return service;
     }
 

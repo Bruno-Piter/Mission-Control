@@ -5,6 +5,7 @@ using AdminApi.Data;
 using AdminApi.Discarding;
 using AdminApi.Failures;
 using AdminApi.Resending;
+using AdminApi.Situation;
 using MassTransit;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using ServiceDefaults;
@@ -17,7 +18,7 @@ public static class AdminHost
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        builder.AddTelemetry("admin-api");
+        builder.AddTelemetry("admin-api", polled: "/api/status");
         builder.AddPostgres<ConsoleDbContext>();
         builder.AddMessaging("console-reprocessed", bus =>
         {
@@ -29,8 +30,12 @@ public static class AdminHost
         builder.Services.AddSingleton<BrokerConnections>();
         builder.Services.AddSingleton<QueueWriter>();
         builder.Services.AddLongLivedHttpClient<ManagementApi>();
+        builder.Services.AddLongLivedHttpClient<Neighbours>();
+        builder.Services.AddOptions<ServiceAddresses>().BindConfiguration(ServiceAddresses.Section).ValidateDataAnnotations().ValidateOnStart();
         builder.Services.AddHostedService<FailureIntake>();
         builder.Services.AddHostedService<ResendRunner>();
+        builder.Services.AddSingleton<Sampler>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<Sampler>());
         builder.Services.AddProblemDetails();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
@@ -44,6 +49,7 @@ public static class AdminHost
         app.UseExceptionHandler();
         app.UseCors();
         app.MapHealth();
+        app.MapGet("/api/status", (Sampler sampler) => sampler.Latest);
         app.MapFailures();
         app.MapResends();
         app.MapDiscards();

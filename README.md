@@ -191,6 +191,7 @@ O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mo
   - `GET /orders/summary` → totais e eventos aguardando envio
 
 - **AdminApi**
+  - `GET /api/status` → o que parou, desde quando, e onde está cada pedido aceito
   - `GET /api/failures` → falhas em aberto, agrupadas por fila e tipo de erro
   - `GET /api/failures/{id}` → a mensagem, o erro e o que já aconteceu com ela
   - `POST /api/failures/{id}/resend` → devolve a mensagem à fila de onde ela veio

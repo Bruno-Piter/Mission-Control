@@ -38,7 +38,7 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
         Database.SqlQuery<OrderTotals>(
             $"""
             WITH outcome AS (
-                SELECT o.accepted_at,
+                SELECT o.id, o.accepted_at,
                        coalesce(bool_or(s.kind = 'Charged'), false) AS charged,
                        coalesce(bool_or(s.kind = 'Declined'), false) AS declined,
                        coalesce(bool_or(s.kind = 'Notified'), false) AS notified
@@ -49,7 +49,9 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
                    count(*) FILTER (WHERE charged)::int AS "Charged",
                    count(*) FILTER (WHERE declined AND NOT charged)::int AS "Declined",
                    count(*) FILTER (WHERE NOT charged AND NOT declined)::int AS "Waiting",
-                   min(accepted_at) FILTER (WHERE NOT charged AND NOT declined) AS "WaitingSince",
+                   ARRAY(SELECT id FROM outcome
+                         WHERE NOT charged AND NOT declined AND accepted_at < now() - interval '1 minute'
+                         ORDER BY accepted_at LIMIT 100) AS "Overdue",
                    count(*) FILTER (WHERE charged AND NOT notified)::int AS "ToNotify",
                    (SELECT count(*) FROM "OutboxMessage")::int AS "EventsToSend",
                    (SELECT min("SentTime") FROM "OutboxMessage") AS "EventsToSendSince"
@@ -76,6 +78,7 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
 }
 
 /// <param name="Waiting">Accepted, and billing has not said anything about it yet.</param>
+/// <param name="Overdue">The oldest of those, when they have been waiting for more than a minute.</param>
 /// <param name="ToNotify">Charged, and the customer has not been told yet.</param>
 /// <param name="EventsToSend">Saved with an order and still not confirmed by the broker.</param>
 public sealed record OrderTotals(
@@ -83,7 +86,7 @@ public sealed record OrderTotals(
     int Charged,
     int Declined,
     int Waiting,
-    DateTimeOffset? WaitingSince,
+    Guid[] Overdue,
     int ToNotify,
     int EventsToSend,
     DateTimeOffset? EventsToSendSince);

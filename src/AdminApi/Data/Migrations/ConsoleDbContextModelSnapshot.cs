@@ -203,6 +203,35 @@ namespace AdminApi.Data.Migrations
                     b.ToTable("failure_events");
                 });
 
+            modelBuilder.Entity("AdminApi.Data.Occurrence", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.HasKey("Kind", "Subject", "StartedAt");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("occurrences");
+                });
+
             modelBuilder.Entity("AdminApi.Data.Resend", b =>
                 {
                     b.Property<Guid>("Id")

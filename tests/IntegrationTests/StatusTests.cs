@@ -1,0 +1,144 @@
+using AdminApi.Broker;
+using AdminApi.Situation;
+using IntegrationTests.Support;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using PaymentSimulator;
+
+namespace IntegrationTests;
+
+/// <summary>What the console says about the whole system, with the system really in that state.</summary>
+public sealed class StatusTests
+{
+    static readonly TimeProvider Clock = new FastClock();
+
+    [Fact]
+    public async Task With_everything_working_nothing_is_shown_and_every_order_has_its_place()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var (orders, _, console) = await StartEverything(sandbox);
+
+        await PutOrders(2, orders);
+        await orders.PutOrder(Guid.CreateVersion7(), OrdersClient.AnOrder with { PaymentMethod = Ledger.DeclinedCard });
+
+        await Eventually.Is(
+            async () => (await console.GetStatus()).Orders == new OrdersLine(Accepted: 3, Charged: 2, Declined: 1, 0, 0, 0, 0),
+            () => "two orders charged and one declined");
+        var status = await console.Shows();
+        Assert.All(status.Stages, stage => Assert.Equal((true, 0, 0), (stage.Alive, stage.Ready, stage.InProgress)));
+    }
+
+    [Fact]
+    public async Task A_provider_outage_is_a_wait_and_a_dead_worker_is_a_fault_even_after_a_restart_of_the_console()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var (orders, billing, console) = await StartEverything(sandbox);
+        sandbox.Provider.Scenario = Scenario.Offline;
+        await PutOrders(3, orders);
+
+        var waiting = Assert.Single((await console.Shows(ConditionKind.Waiting)).Conditions);
+        Assert.Equal((Severity.Caution, "billing-worker", "ProviderUnavailableException"), (waiting.Severity, waiting.Subject, waiting.Reason));
+
+        await billing.StopAsync();
+        var down = Assert.Single((await console.Shows(ConditionKind.ServiceDown)).Conditions);
+        Assert.Equal((Severity.Fault, "billing-worker", 3), (down.Severity, down.Subject, down.Count));
+
+        await console.StopAsync();
+        console = await sandbox.StartConsole(Hurry);
+
+        // At once: it was already known, so there is no reason to wait and see.
+        var status = await console.GetStatus();
+        Assert.Equal(ConditionKind.ServiceDown, Assert.Single(status.Conditions).Kind);
+        // PostgreSQL keeps microseconds.
+        Assert.Equal(down.Since!.Value, status.Conditions[0].Since!.Value, TimeSpan.FromMilliseconds(1));
+        Assert.Contains(status.History!.Occurrences, past => past is { Kind: ConditionKind.Waiting, EndedAt: not null });
+    }
+
+    [Fact]
+    public async Task An_order_saved_without_its_event_is_noticed()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var (_, _, console) = await StartEverything(sandbox);
+        var id = Guid.CreateVersion7();
+
+        await sandbox.Scalar<Guid>("orders",
+            $"INSERT INTO orders (id, customer_id, amount, payment_method, accepted_at) VALUES ('{id}', 'ana', 120, 'card', now() - interval '2 minutes') RETURNING id");
+
+        Assert.Equal(id.ToString(), (await console.Shows(ConditionKind.LostOrders)).Conditions[0].Subject);
+    }
+
+    [Fact]
+    public async Task Without_the_broker_the_queues_are_unknown_and_the_events_are_counted()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var (amqp, management) = (sandbox.WireToBroker(), sandbox.WireToManagement());
+        var orders = await sandbox.StartOrders(broker: amqp);
+        await sandbox.StartBilling();
+        await sandbox.StartNotifier();
+        var console = await sandbox.StartConsole(Hurry, management: management);
+
+        amqp.Cut();
+        management.Cut();
+        await PutOrders(2, orders);
+
+        await Eventually.Is(async () => (await console.Shows(ConditionKind.BrokerDown)).Conditions[0].Count == 2, () => "two events waiting for the broker");
+        Assert.All((await console.GetStatus()).Stages, stage => Assert.Null(stage.Ready));
+    }
+
+    [Fact]
+    public async Task What_came_and_went_while_its_own_database_was_away_is_in_the_history_afterwards()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var orders = await sandbox.StartOrders();
+        await sandbox.StartBilling();
+        await sandbox.StartNotifier();
+        var wire = sandbox.WireToDatabase();
+        var console = await sandbox.StartConsole(Hurry, database: wire);
+
+        wire.Cut();
+        Assert.Null((await console.Shows(ConditionKind.DatabaseDown)).Groups);
+        sandbox.Provider.Scenario = Scenario.Offline;
+        await PutOrders(1, orders);
+        await console.Shows(ConditionKind.DatabaseDown, ConditionKind.Waiting);
+        sandbox.Provider.Scenario = Scenario.Normal;
+        await console.Shows(ConditionKind.DatabaseDown);
+        wire.Restore();
+
+        var past = (await console.Shows()).History!.Occurrences;
+        Assert.Contains(past, occurrence => occurrence is { Kind: ConditionKind.DatabaseDown, EndedAt: not null });
+        Assert.Contains(past, occurrence => occurrence is { Kind: ConditionKind.Waiting, EndedAt: not null });
+    }
+
+    [Fact]
+    public async Task The_count_of_a_queue_includes_the_message_that_just_arrived()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var billing = await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+        await billing.StopAsync();
+
+        foreach (var sent in Enumerable.Range(1, 3))
+        {
+            await sandbox.Send(Stage.Billing.Queue, [1]);
+
+            var queues = await console.Services.GetRequiredService<ManagementApi>().Queues(CancellationToken.None);
+            Assert.Equal(sent, queues.Single(queue => queue.Name == Stage.Billing.Queue).MessagesReady);
+        }
+    }
+
+    static async Task<(WebApplication Orders, WebApplication Billing, WebApplication Console)> StartEverything(Sandbox sandbox)
+    {
+        var orders = await sandbox.StartOrders();
+        var billing = await sandbox.StartBilling();
+        await sandbox.StartNotifier();
+        return (orders, billing, await sandbox.StartConsole(Hurry));
+    }
+
+    static void Hurry(WebApplicationBuilder builder) => builder.Services.AddSingleton(Clock);
+
+    static async Task PutOrders(int count, WebApplication orders)
+    {
+        foreach (var _ in Enumerable.Range(0, count))
+            await orders.PutOrder(Guid.CreateVersion7());
+    }
+}

@@ -11,6 +11,7 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
     public DbSet<Resend> Resends => Set<Resend>();
     public DbSet<ResendItem> ResendItems => Set<ResendItem>();
     public DbSet<Discard> Discards => Set<Discard>();
+    public DbSet<Occurrence> Occurrences => Set<Occurrence>();
 
     /// <summary>
     /// The failures of a group that were on the screen when the decision was made. What failed
@@ -65,6 +66,14 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
         SELECT id, {at}, 'Done', {timesResent} FROM closed
         """, cancel);
 
+    /// <summary>Written when it starts, when it gets worse and when it ends.</summary>
+    public Task Keep(Occurrence occurrence, CancellationToken cancel) => Database.ExecuteSqlAsync(
+        $"""
+        INSERT INTO occurrences (kind, subject, started_at, ended_at, count)
+        VALUES ({occurrence.Kind.ToString()}, {occurrence.Subject}, {occurrence.StartedAt}, {occurrence.EndedAt}, {occurrence.Count})
+        ON CONFLICT (kind, subject, started_at) DO UPDATE SET ended_at = excluded.ended_at, count = excluded.count
+        """, cancel);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Failure>(failure =>
@@ -86,6 +95,12 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
         {
             discard.Property(d => d.Id).ValueGeneratedNever();
             discard.Property(d => d.Reason).HasConversion<string>();
+        });
+        modelBuilder.Entity<Occurrence>(occurrence =>
+        {
+            occurrence.HasKey(o => new { o.Kind, o.Subject, o.StartedAt });
+            occurrence.Property(o => o.Kind).HasConversion<string>();
+            occurrence.HasIndex(o => o.StartedAt);
         });
         modelBuilder.Entity<Resend>(resend =>
         {
