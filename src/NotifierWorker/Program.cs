@@ -1,48 +1,17 @@
 using MassTransit;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
 using NotifierWorker;
+using ServiceDefaults;
 
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 
-// OpenTelemetry
-builder.Services.AddOpenTelemetry()
-    .WithTracing(t => t
-        .SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("notifier-worker"))
-        .AddHttpClientInstrumentation()
-        .AddSource("MassTransit")
-        .AddOtlpExporter()
-    );
+builder.AddTelemetry("notifier-worker");
+builder.AddMessaging(
+    bus => bus.AddConsumer<BillingCompletedConsumer>(),
+    (context, rabbit) => rabbit.ReceiveEndpoint("notifier-billingcompleted", queue =>
+        queue.ConfigureConsumer<BillingCompletedConsumer>(context)));
+builder.Services.AddHealthChecks();
 
-// MassTransit
-builder.Services.AddMassTransit(bus =>
-{
-    bus.AddConsumer<BillingCompletedConsumer>();
-    var transport = Environment.GetEnvironmentVariable("TRANSPORT") ?? "RABBITMQ";
-    if (transport.Equals("RABBITMQ", StringComparison.OrdinalIgnoreCase))
-    {
-        bus.UsingRabbitMq((ctx, cfg) =>
-        {
-            var host = Environment.GetEnvironmentVariable("RABBITMQ__HOST") ?? "localhost";
-            var username = Environment.GetEnvironmentVariable("RABBITMQ__USERNAME") ?? "guest";
-            var password = Environment.GetEnvironmentVariable("RABBITMQ__PASSWORD") ?? "guest";
-            cfg.Host(host, "/", h =>
-            {
-                h.Username(username);
-                h.Password(password);
-            });
+var app = builder.Build();
 
-            cfg.ReceiveEndpoint("notifier-billingcompleted", e =>
-            {
-                e.ConfigureConsumer<BillingCompletedConsumer>(ctx);
-            });
-        });
-    }
-    else
-    {
-        throw new NotSupportedException("Only RABBITMQ transport is wired in this starter.");
-    }
-});
-
-var host = builder.Build();
-await host.RunAsync();
+app.MapHealth();
+app.Run();

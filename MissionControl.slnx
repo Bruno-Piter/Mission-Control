@@ -4,6 +4,7 @@
     <Project Path="src/BillingWorker/BillingWorker.csproj" />
     <Project Path="src/NotifierWorker/NotifierWorker.csproj" />
     <Project Path="src/OrderApi/OrderApi.csproj" />
+    <Project Path="src/ServiceDefaults/ServiceDefaults.csproj" />
     <Project Path="src/Shared.Contracts/Shared.Contracts.csproj" />
   </Folder>
   <Folder Name="/tests/">

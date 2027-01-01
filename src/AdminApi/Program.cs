@@ -1,45 +1,31 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using OpenTelemetry.Trace;
-using OpenTelemetry.Resources;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
+using ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddCors(opt =>
+builder.AddTelemetry("admin-api");
+builder.AddRabbitMqOptions();
+builder.Services.AddHealthChecks();
+builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+builder.Services.AddHttpClient("rabbitmq-mgmt", (services, client) =>
 {
-    opt.AddPolicy("dev", p => p
-        .WithOrigins("http://localhost:5173")
-        .AllowAnyHeader()
-        .AllowAnyMethod());
-});
-
-
-// OpenTelemetry
-builder.Services.AddOpenTelemetry()
-    .WithTracing(tracing => tracing
-        .SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("admin-api"))
-        .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        .AddOtlpExporter()
-    );
-
-builder.Services.AddHttpClient("rabbitmq-mgmt", (sp, client) =>
-{
-    var mgmt = Environment.GetEnvironmentVariable("RABBITMQ__MGMTURI") ?? "http://localhost:15672";
-    client.BaseAddress = new Uri(mgmt);
-    // Basic auth
-    var user = Environment.GetEnvironmentVariable("RABBITMQ__USERNAME") ?? "guest";
-    var pass = Environment.GetEnvironmentVariable("RABBITMQ__PASSWORD") ?? "guest";
-    var token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{pass}"));
-    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", token);
+    var rabbit = services.GetRequiredService<IOptions<RabbitMqOptions>>().Value;
+    var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{rabbit.Username}:{rabbit.Password}"));
+    client.BaseAddress = rabbit.Management;
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", credentials);
 });
 
 var app = builder.Build();
 
-app.UseCors("dev");
-
+app.UseCors();
+app.MapHealth();
 
 app.MapGet("/health", () => Results.Ok(new { service = "admin-api", status = "ok", now = DateTimeOffset.UtcNow }));
 
@@ -68,16 +54,19 @@ app.MapGet("/queues", async (IHttpClientFactory factory) =>
 });
 
 // Replay messages from *_error to original queue
-app.MapPost("/dlq/replay", async (string queue, int? count) =>
+app.MapPost("/dlq/replay", async (string queue, int? count, IOptions<RabbitMqOptions> rabbit) =>
 {
     if (string.IsNullOrWhiteSpace(queue) || !queue.EndsWith("_error", StringComparison.OrdinalIgnoreCase))
         return Results.BadRequest(new { error = "Provide ?queue=<endpoint>_error" });
 
-    var host = Environment.GetEnvironmentVariable("RABBITMQ__HOST") ?? "localhost";
-    var user = Environment.GetEnvironmentVariable("RABBITMQ__USERNAME") ?? "guest";
-    var pass = Environment.GetEnvironmentVariable("RABBITMQ__PASSWORD") ?? "guest";
-
-    var factory = new ConnectionFactory { HostName = host, UserName = user, Password = pass };
+    var factory = new ConnectionFactory
+    {
+        HostName = rabbit.Value.Host,
+        Port = rabbit.Value.Port,
+        VirtualHost = rabbit.Value.VirtualHost,
+        UserName = rabbit.Value.Username,
+        Password = rabbit.Value.Password
+    };
 
     var originalQueue = queue[..^("_error".Length)];
     var toReplay = count.GetValueOrDefault(10);

@@ -137,7 +137,7 @@ $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 $env:RABBITMQ__HOST="localhost"
 $env:RABBITMQ__USERNAME="guest"
 $env:RABBITMQ__PASSWORD="guest"
-$env:RABBITMQ__MGMTURI="http://localhost:15672"
+$env:RABBITMQ__MANAGEMENT="http://localhost:15672"
 dotnet run --project .\src\AdminApi\AdminApi.csproj
 ```
 
@@ -212,7 +212,7 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
 | OrderApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`) |
 | BillingWorker  | `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
 | NotifierWorker | `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
-| AdminApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, `RABBITMQ__USERNAME`, `RABBITMQ__PASSWORD`, `RABBITMQ__MGMTURI` |
+| AdminApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, `RABBITMQ__USERNAME`, `RABBITMQ__PASSWORD`, `RABBITMQ__MANAGEMENT` |
 
 ## 🧯 Troubleshooting 🧯
 

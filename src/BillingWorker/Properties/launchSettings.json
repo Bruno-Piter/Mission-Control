@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "BillingWorker": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5010",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317"
+      }
+    }
+  }
+}

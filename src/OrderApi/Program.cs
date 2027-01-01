@@ -1,58 +1,22 @@
 using MassTransit;
-using OpenTelemetry.Trace;
-using OpenTelemetry.Resources;
 using OrderApi;
+using ServiceDefaults;
 using Shared.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddCors(opt =>
-{
-    opt.AddPolicy("dev", p => p
-        .WithOrigins("http://localhost:5173")
-        .AllowAnyHeader()
-        .AllowAnyMethod());
-});
-
-// OpenTelemetry
-builder.Services.AddOpenTelemetry()
-    .WithTracing(tracing => tracing
-        .SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("order-api"))
-        .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        .AddSource("MassTransit")
-        .AddOtlpExporter()
-    );
-
-// MassTransit
-builder.Services.AddMassTransit(bus =>
-{
-    var transport = Environment.GetEnvironmentVariable("TRANSPORT") ?? "RABBITMQ";
-    if (transport.Equals("RABBITMQ", StringComparison.OrdinalIgnoreCase))
-    {
-        bus.UsingRabbitMq((ctx, cfg) =>
-        {
-            var host = Environment.GetEnvironmentVariable("RABBITMQ__HOST") ?? "localhost";
-            var username = Environment.GetEnvironmentVariable("RABBITMQ__USERNAME") ?? "guest";
-            var password = Environment.GetEnvironmentVariable("RABBITMQ__PASSWORD") ?? "guest";
-            cfg.Host(host, "/", h =>
-            {
-                h.Username(username);
-                h.Password(password);
-            });
-        });
-    }
-    else
-    {
-        throw new NotSupportedException("Only RABBITMQ transport is wired in this starter.");
-        // To add Azure Service Bus later:
-        // bus.UsingAzureServiceBus((ctx, cfg) => { cfg.Host(Environment.GetEnvironmentVariable("AZURE_SB_CONNECTION")!); });
-    }
-});
+builder.AddTelemetry("order-api");
+builder.AddMessaging();
+builder.Services.AddHealthChecks();
+builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
 
 var app = builder.Build();
 
-app.UseCors("dev");
+app.UseCors();
+app.MapHealth();
 
 app.MapGet("/", () => Results.Ok(new { name = "Order API", status = "ok" }));
 
