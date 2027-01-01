@@ -76,4 +76,11 @@ public static class Conditions
         ConditionKind.Disconnected => 15,
         _ => 10
     });
+
+    /// <summary>
+    /// The ways in which a service is not fine. When it goes from one to another, the first stays on
+    /// the screen until the second has lasted long enough to be shown.
+    /// </summary>
+    public static bool IsStateOfService(this ConditionKind kind) =>
+        kind is ConditionKind.OrdersRefused or ConditionKind.ServiceDown or ConditionKind.Waiting or ConditionKind.Disconnected;
 }

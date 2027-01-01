@@ -48,7 +48,7 @@ public sealed partial class Sampler(
         var db = scope.ServiceProvider.GetRequiredService<ConsoleDbContext>();
 
         var sample = await Ask(db, cancel);
-        var (showing, changed) = _timeline.Follow(Diagnosis.Of(sample), sample.At);
+        var (showing, changed) = _timeline.Follow(Diagnosis.Of(sample), kind => Diagnosis.CannotTell(sample, kind), sample.At);
         _unsaved.AddRange(changed);
 
         _latest = Status.Of(sample, showing, await OrNull(Write(db, cancel), cancel));

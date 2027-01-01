@@ -1,5 +1,6 @@
 using System.Net;
 using AdminApi.Broker;
+using AdminApi.Data;
 using AdminApi.Situation;
 using IntegrationTests.Support;
 using Microsoft.AspNetCore.Builder;
@@ -161,6 +162,30 @@ public sealed class StatusTests
         var past = (await console.Shows()).History!.Occurrences;
         Assert.Contains(past, occurrence => occurrence is { Kind: ConditionKind.DatabaseDown, EndedAt: not null });
         Assert.Contains(past, occurrence => occurrence is { Kind: ConditionKind.Waiting, EndedAt: not null });
+    }
+
+    [Fact]
+    public async Task A_problem_that_comes_back_keeps_the_worst_it_got_to()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var console = await sandbox.StartConsole();
+        await using var scope = console.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConsoleDbContext>();
+        Occurrence Failures(int count, DateTimeOffset? endedAt = null) => new()
+        {
+            Kind = ConditionKind.Failures,
+            Subject = Stage.Billing.Queue,
+            StartedAt = DateTimeOffset.UnixEpoch,
+            EndedAt = endedAt,
+            Count = count
+        };
+
+        await db.Keep(Failures(12, DateTimeOffset.UnixEpoch.AddHours(1)), CancellationToken.None);
+        // Only the oldest one fails again after a resend, so it counts from the same moment.
+        await db.Keep(Failures(1), CancellationToken.None);
+
+        var row = await db.Occurrences.AsNoTracking().SingleAsync(occurrence => occurrence.Kind == ConditionKind.Failures);
+        Assert.Equal((12, null), (row.Count, row.EndedAt));
     }
 
     [Fact]

@@ -55,6 +55,20 @@ public static class Diagnosis
             yield return new Condition(ConditionKind.Resending, "resends", onTheWay);
     }
 
+    /// <summary>
+    /// True when the source that would show this kind of condition did not answer. Then its absence
+    /// from the diagnosis does not mean that it is over.
+    /// </summary>
+    public static bool CannotTell(Sample sample, ConditionKind kind) => kind switch
+    {
+        ConditionKind.Failures or ConditionKind.Resending => sample.Failures is null,
+        ConditionKind.Disconnected or ConditionKind.UnreadFailures => sample.Queues is null,
+        ConditionKind.EventsNotSent => sample.Queues is null || sample.Orders is null,
+        ConditionKind.LostOrders => LostOrders(sample) is null,
+        ConditionKind.LostNotices => LostNotices(sample) is null,
+        _ => false
+    };
+
     static List<Guid>? LostOrders(Sample sample) =>
         Lost(sample, sample.Orders?.Overdue, Stage.Billing, sample.Orders?.EventsToSend > 0);
 

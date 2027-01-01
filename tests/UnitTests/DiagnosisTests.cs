@@ -100,21 +100,47 @@ public class DiagnosisTests
         Assert.Equal([new Condition(ConditionKind.LostNotices, "notices", 1, Order: Another)], Diagnosis.Of(NotTold() with { Failures = explained }));
     }
 
-    public static TheoryData<string, Sample> Explanations => new()
+    public static TheoryData<string, ConditionKind, Sample> Maybes => new()
     {
-        { "its message is still in the queue", Late() with { Queues = Queues(billing: 1) } },
-        { "billing is done and the answer is on its way back", Late() with { Queues = Queues(progress: 1) } },
-        { "its event was not sent yet", Late() with { Orders = Late().Orders! with { EventsToSend = 1 } } },
-        { "its notice is still in the queue", NotTold() with { Queues = Queues(notices: 1) } },
-        { "the customer was told and the answer is on its way back", NotTold() with { Queues = Queues(progress: 1) } },
-        { "it failed and was not read yet", Late() with { Queues = [.. Queues(), Unread] } },
-        { "the broker cannot be asked", Late() with { Queues = null } },
-        { "the failures cannot be read", Late() with { Failures = null } }
+        { "its message is still in the queue", ConditionKind.LostOrders, Late() with { Queues = Queues(billing: 1) } },
+        { "billing is done and the answer is on its way back", ConditionKind.LostOrders, Late() with { Queues = Queues(progress: 1) } },
+        { "its event was not sent yet", ConditionKind.LostOrders, Late() with { Orders = Late().Orders! with { EventsToSend = 1 } } },
+        { "it failed and was not read yet", ConditionKind.LostOrders, Late() with { Queues = [.. Queues(), Unread] } },
+        { "the broker cannot be asked", ConditionKind.LostOrders, Late() with { Queues = null } },
+        { "the failures cannot be read", ConditionKind.LostOrders, Late() with { Failures = null } },
+        { "nobody says which orders are late", ConditionKind.LostOrders, Late() with { Orders = null } },
+        { "its notice is still in the queue", ConditionKind.LostNotices, NotTold() with { Queues = Queues(notices: 1) } },
+        { "the customer was told and the answer is on its way back", ConditionKind.LostNotices, NotTold() with { Queues = Queues(progress: 1) } },
+        { "the notice failed and was not read yet", ConditionKind.LostNotices, NotTold() with { Queues = [.. Queues(), Unread] } },
+        { "the broker cannot be asked about notices", ConditionKind.LostNotices, NotTold() with { Queues = null } },
+        { "the failures cannot explain the notices", ConditionKind.LostNotices, NotTold() with { Failures = null } },
+        { "nobody says who was not told", ConditionKind.LostNotices, NotTold() with { Orders = null } },
+        { "the failures cannot be counted", ConditionKind.Failures, AllWell() with { Failures = null } },
+        { "the resends cannot be counted", ConditionKind.Resending, AllWell() with { Failures = null } },
+        { "nobody says who reads the queues", ConditionKind.Disconnected, AllWell() with { Queues = null } },
+        { "nobody says if there are failures to read", ConditionKind.UnreadFailures, AllWell() with { Queues = null } },
+        { "nobody says if the events were sent", ConditionKind.EventsNotSent, AllWell() with { Orders = null } },
+        { "the broker is away and the events wait for it", ConditionKind.EventsNotSent, AllWell() with { Queues = null } }
     };
 
-    [Theory, MemberData(nameof(Explanations), DisableDiscoveryEnumeration = true)]
-    public void A_late_order_is_not_lost_while_there_may_be_an_explanation(string explanation, Sample sample) =>
-        Assert.True(Diagnosis.Of(sample).All(condition => condition.Kind is not (ConditionKind.LostOrders or ConditionKind.LostNotices)), explanation);
+    [Theory, MemberData(nameof(Maybes), DisableDiscoveryEnumeration = true)]
+    public void What_cannot_be_told_is_not_shown_and_is_not_called_over(string why, ConditionKind kind, Sample sample)
+    {
+        Assert.True(Diagnosis.Of(sample).All(condition => condition.Kind != kind), why);
+        Assert.True(Diagnosis.CannotTell(sample, kind), why);
+    }
+
+    [Theory, MemberData(nameof(EveryKind))]
+    public void With_every_answer_everything_can_be_told(ConditionKind kind)
+    {
+        Assert.False(Diagnosis.CannotTell(AllWell(), kind));
+        // Messages on their way say nothing about orders when none of them is late.
+        Assert.False(Diagnosis.CannotTell(AllWell() with { Queues = Queues(billing: 40, progress: 2, notices: 3) }, kind));
+        Assert.False(Diagnosis.CannotTell(Late(), kind));
+        Assert.False(Diagnosis.CannotTell(NotTold(), kind));
+    }
+
+    public static TheoryData<ConditionKind> EveryKind => [.. Enum.GetValues<ConditionKind>()];
 
     [Fact]
     public void The_events_of_new_orders_say_nothing_about_a_notice()
