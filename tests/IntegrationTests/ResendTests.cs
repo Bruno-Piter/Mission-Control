@@ -188,6 +188,26 @@ public sealed class ResendTests
             after.Events.Select(e => e.Kind));
     }
 
+    [Fact]
+    public async Task The_work_is_done_even_if_the_console_cannot_be_told()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var completed = await sandbox.Subscribe<BillingCompleted>();
+        var (console, failure) = await AFailureWithBillingStopped(sandbox);
+        await console.Finished(await console.Resend(failure.Id).Accepted());
+        await console.StopAsync();
+        await sandbox.Delete("console-reprocessed");
+        await sandbox.Delete(ErrorQueue);
+
+        sandbox.Provider.Scenario = Scenario.Normal;
+        await sandbox.StartBilling();
+
+        await completed.Wait(1);
+        await Eventually.Is(() => sandbox.Log.Has("the console was not told"), () => "billing to give up on telling");
+        await Eventually.Is(async () => await sandbox.Left(Queue) == 0, () => "the message to leave the queue");
+        Assert.Null(await sandbox.Depth(ErrorQueue));
+    }
+
     static async Task<(WebApplication Console, FailureItem Failure)> AFailureWithBillingStopped(Sandbox sandbox)
     {
         var billing = await sandbox.StartBilling();

@@ -8,7 +8,7 @@ namespace ServiceDefaults;
 /// Tells the console that a resent message was processed. The broker only confirms that it is back
 /// in the queue.
 /// </summary>
-sealed partial class ResentFilter<T>(TimeProvider clock, ILogger<ResentFilter<T>> log) : IFilter<ConsumeContext<T>> where T : class
+sealed partial class ResentFilter<T>(IBus bus, TimeProvider clock, ILogger<ResentFilter<T>> log) : IFilter<ConsumeContext<T>> where T : class
 {
     public async Task Send(ConsumeContext<T> context, IPipe<ConsumeContext<T>> next)
     {
@@ -20,11 +20,13 @@ sealed partial class ResentFilter<T>(TimeProvider clock, ILogger<ResentFilter<T>
 
         try
         {
-            await context.Publish(new MessageReprocessed(failure, times, clock.GetUtcNow()), context.CancellationToken);
+            // On the bus, because the message fails if anything published through its own context does,
+            // even when the exception was caught. The work is done: it must not go to the error queue
+            // only because the console is away.
+            await bus.Publish(new MessageReprocessed(failure, times, clock.GetUtcNow()), context.CancellationToken);
         }
         catch (Exception exception) when (!context.CancellationToken.IsCancellationRequested)
         {
-            // The work is done. Failing now would run it again only because the console is away.
             NotReported(failure, exception.Message);
         }
     }
