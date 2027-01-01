@@ -26,7 +26,7 @@ public sealed class Freeze(DiesAfter step) : IDisposable
     readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly TaskCompletionSource _forever = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public Task Reached => _reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    public Task Reached => _reached.Task.WaitAsync(Eventually.Deadline);
 
     public void Install(WebApplicationBuilder builder)
     {

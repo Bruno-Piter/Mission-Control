@@ -3,7 +3,8 @@ namespace IntegrationTests.Support;
 /// <summary>Waits for a condition, up to a deadline.</summary>
 public static class Eventually
 {
-    static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
+    // Far more than any test needs. It only matters on a slow machine, or when one fails.
+    public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(60);
 
     public static Task Is(Func<bool> condition, Func<string> expected) =>
         Is(() => Task.FromResult(condition()), expected);

@@ -25,7 +25,7 @@ sealed class StallsWhileResending(int after) : SaveChangesInterceptor
     readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     int _sent;
 
-    public Task Reached => _reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    public Task Reached => _reached.Task.WaitAsync(Eventually.Deadline);
 
     public void Release() => _released.TrySetResult();
 

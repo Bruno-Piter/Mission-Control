@@ -29,8 +29,11 @@ public sealed class StatusTests
         await Eventually.Is(
             async () => (await console.GetStatus()).Orders == new OrdersLine(Accepted: 3, Charged: 2, Declined: 1, 0, 0, 0, 0),
             () => "two orders charged and one declined");
-        var status = await console.Shows();
-        Assert.All(status.Stages, stage => Assert.Equal((true, 0, 0), (stage.Alive, stage.Ready, stage.InProgress)));
+        // The last notice may still be on its way when the last charge is counted.
+        await Eventually.Is(
+            async () => (await console.GetStatus()).Stages.All(stage => stage is { Alive: true, Ready: 0, InProgress: 0 }),
+            () => "every queue to be empty");
+        await console.Shows();
     }
 
     [Fact]
