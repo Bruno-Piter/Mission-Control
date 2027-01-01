@@ -52,6 +52,11 @@ public static class Messaging
                     host.Password(options.Password);
                 });
 
+                // An event that no queue receives is confirmed by the broker and dropped. Mandatory
+                // brings it back as an error. It is set on publish because the outbox saves the
+                // message properties at that point and puts them back, as they were, when it sends.
+                rabbit.ConfigurePublish(pipe => pipe.UseExecute(message => message.Mandatory = true));
+
                 if (queue is not null)
                     rabbit.ReceiveEndpoint(queue, endpoint => Configure(endpoint, context));
             });
@@ -64,6 +69,9 @@ public static class Messaging
 
         endpoint.PrefetchCount = RetryOptions.AtOnce;
         endpoint.ConcurrentMessageLimit = RetryOptions.AtOnce;
+        // Nobody subscribes to Fault<T> here. The broker would give it back, and the failed message
+        // would never make it to the error queue.
+        endpoint.PublishFaults = false;
         endpoint.UseMessageRetry(policy =>
         {
             policy.Handle<Exception>(exception => TransientException.Find(exception) is not null);

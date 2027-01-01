@@ -34,6 +34,23 @@ public sealed class OrderTests
     }
 
     [Fact]
+    public async Task An_event_that_no_queue_receives_waits_until_there_is_one()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var attempts = new CountsFailedSends();
+        var orders = await sandbox.StartOrders(builder => builder.Services.AddSendObserver(_ => attempts));
+        var id = Guid.CreateVersion7();
+
+        await orders.PutOrder(id);
+        await Eventually.Is(() => attempts.Count > 0, () => "the broker to give the event back");
+        Assert.Equal(1, (await orders.GetTotals()).EventsToSend);
+
+        await sandbox.StartBilling();
+
+        await Eventually.Is(async () => (await orders.GetOrder(id)).Status is OrderStatus.Charged, () => "the order to be charged");
+    }
+
+    [Fact]
     public async Task Twenty_identical_requests_arriving_together_create_one_order_and_one_event()
     {
         await using var sandbox = await Sandbox.Create();
@@ -109,6 +126,22 @@ public sealed class OrderTests
         Assert.Equal(OrderStatus.Charged, (await orders.GetOrder(paid)).Status);
         Assert.Equal(OrderStatus.Declined, (await orders.GetOrder(refused)).Status);
         Assert.Equal("insufficient_funds", Assert.Single((await orders.GetOrder(refused)).Steps).Detail);
+    }
+
+    sealed class CountsFailedSends : ISendObserver
+    {
+        int _count;
+
+        public int Count => _count;
+
+        public Task PreSend<T>(SendContext<T> context) where T : class => Task.CompletedTask;
+        public Task PostSend<T>(SendContext<T> context) where T : class => Task.CompletedTask;
+
+        public Task SendFault<T>(SendContext<T> context, Exception exception) where T : class
+        {
+            Interlocked.Increment(ref _count);
+            return Task.CompletedTask;
+        }
     }
 
     sealed class FailsTheFirstSave : SaveChangesInterceptor
