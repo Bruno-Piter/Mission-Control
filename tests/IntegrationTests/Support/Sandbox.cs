@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NotifierWorker;
 using Npgsql;
 using OrderApi;
 using PaymentSimulator;
@@ -70,6 +71,9 @@ public sealed class Sandbox : IAsyncDisposable
     public Task<WebApplication> StartBilling(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
         Start(BillingHost.Build, Settings("billing", broker, database), configure);
 
+    public Task<WebApplication> StartNotifier(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
+        Start(NotifierHost.Build, Settings("notices", broker, database), configure);
+
     /// <summary>A connection that can be cut while a service is using it.</summary>
     public Wire WireToBroker() => Keep(new Wire(Broker.Host, Broker.Port));
 
@@ -98,6 +102,14 @@ public sealed class Sandbox : IAsyncDisposable
         {
             return null;
         }
+    }
+
+    public async Task<T> Scalar<T>(string database, string sql)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString($"{_name}-{database}", null));
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        return (T)(await command.ExecuteScalarAsync())!;
     }
 
     public async ValueTask DisposeAsync()

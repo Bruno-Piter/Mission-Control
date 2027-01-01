@@ -30,10 +30,10 @@ public sealed class Order
     {
         var known = steps.ToHashSet();
 
-        if (known.Contains(StepKind.Charged) && known.Contains(StepKind.Declined))
-            return OrderStatus.Inconsistent;
         if (known.Contains(StepKind.Declined))
-            return OrderStatus.Declined;
+            return known.Count == 1 ? OrderStatus.Declined : OrderStatus.Inconsistent;
+        if (known.Contains(StepKind.Notified))
+            return OrderStatus.Notified;
         return known.Contains(StepKind.Charged) ? OrderStatus.Charged : OrderStatus.Accepted;
     }
 }
@@ -49,7 +49,8 @@ public sealed class OrderStep
 public enum StepKind
 {
     Charged,
-    Declined
+    Declined,
+    Notified
 }
 
 public enum OrderStatus
@@ -57,6 +58,7 @@ public enum OrderStatus
     Accepted,
     Charged,
     Declined,
+    Notified,
 
     /// <summary>Charged and declined at once, which should never happen.</summary>
     Inconsistent

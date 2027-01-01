@@ -158,7 +158,7 @@ No painel **Configurações**:
 
 ### 1) Fluxo (publish → consume → publish → consume)
 1. No front, **Criar Novo Pedido** (ex.: amount `123.45`).
-2. `OrderApi` publica **OrderCreated** → `BillingWorker` consome, registra em `charges` e publica **BillingCompleted** → `NotifierWorker` consome e loga.
+2. `OrderApi` publica **OrderCreated** → `BillingWorker` consome, registra em `charges` e publica **BillingCompleted** → `NotifierWorker` consome e grava um aviso por pedido (nenhum e-mail é enviado).
 3. Em `http://localhost:16686`, veja o trace (`order-api` → `billing-worker` → `notifier-worker`).
 
 ### 2) Repetir o mesmo pedido

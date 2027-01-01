@@ -40,7 +40,8 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
             WITH outcome AS (
                 SELECT o.accepted_at,
                        coalesce(bool_or(s.kind = 'Charged'), false) AS charged,
-                       coalesce(bool_or(s.kind = 'Declined'), false) AS declined
+                       coalesce(bool_or(s.kind = 'Declined'), false) AS declined,
+                       coalesce(bool_or(s.kind = 'Notified'), false) AS notified
                 FROM orders o LEFT JOIN order_steps s ON s.order_id = o.id
                 GROUP BY o.id
             )
@@ -49,6 +50,7 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
                    count(*) FILTER (WHERE declined AND NOT charged)::int AS "Declined",
                    count(*) FILTER (WHERE NOT charged AND NOT declined)::int AS "Waiting",
                    min(accepted_at) FILTER (WHERE NOT charged AND NOT declined) AS "WaitingSince",
+                   count(*) FILTER (WHERE charged AND NOT notified)::int AS "ToNotify",
                    (SELECT count(*) FROM "OutboxMessage")::int AS "EventsToSend",
                    (SELECT min("SentTime") FROM "OutboxMessage") AS "EventsToSendSince"
             FROM outcome
@@ -74,6 +76,7 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
 }
 
 /// <param name="Waiting">Accepted, and billing has not said anything about it yet.</param>
+/// <param name="ToNotify">Charged, and the customer has not been told yet.</param>
 /// <param name="EventsToSend">Saved with an order and still not confirmed by the broker.</param>
 public sealed record OrderTotals(
     int Accepted,
@@ -81,5 +84,6 @@ public sealed record OrderTotals(
     int Declined,
     int Waiting,
     DateTimeOffset? WaitingSince,
+    int ToNotify,
     int EventsToSend,
     DateTimeOffset? EventsToSendSince);
