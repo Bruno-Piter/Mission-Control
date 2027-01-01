@@ -34,7 +34,8 @@ public sealed class GroupResendTests
 
         await Eventually.Is(async () => await console.GetResend(all) is { Requested: 3, Sent: 3, Done: 3, FailedAgain: 0 }, () => "all three to be processed");
         Assert.Empty(await console.GetGroups());
-        Assert.Equal((0, 1), await console.GetResend(test) is var first ? (first.Done, first.FailedAgain) : default);
+        var first = await console.GetResend(test);
+        Assert.Equal((0, 1), (first.Done, first.FailedAgain));
         Assert.Equal(new LedgerTotals(Calls: 7, Charged: 3, DoubleCharges: 0), sandbox.Ledger);
     }
 
@@ -59,8 +60,10 @@ public sealed class GroupResendTests
         wire.Restore();
         await stall.Reached;
 
-        Assert.Equal((1, true), await console.GetResend(one) is var quick ? (quick.Sent, quick.FinishedAt is not null) : default);
-        Assert.Equal((1, false), await console.GetResend(three) is var slow ? (slow.Sent, slow.FinishedAt is not null) : default);
+        var (quick, slow) = (await console.GetResend(one), await console.GetResend(three));
+        Assert.Equal((1, 1), (quick.Sent, slow.Sent));
+        Assert.NotNull(quick.FinishedAt);
+        Assert.Null(slow.FinishedAt);
         stall.Release();
         Assert.Equal(3, (await console.Finished(three)).Sent);
     }
@@ -108,7 +111,8 @@ public sealed class GroupResendTests
 
         Assert.Equal((2, 2), (resend.Requested, resend.Sent));
         // The value is of what is still open. The other two may have been charged by now.
-        Assert.Equal((2, 3 * 120), await console.OnlyGroup(open: 3) is var left ? (left.Resent, left.Amount) : default);
+        var left = await console.OnlyGroup(open: 3);
+        Assert.Equal((2, 3 * 120), (left.Resent, left.Amount));
     }
 
     [Fact]
@@ -150,7 +154,7 @@ public sealed class GroupResendTests
         wire.Restore();
 
         Assert.Equal(9, answers.Count(answer => answer.StatusCode is HttpStatusCode.Conflict));
-        await console.Finished(await Task.FromResult(Assert.Single(answers, answer => answer.StatusCode is HttpStatusCode.Accepted)).Accepted());
+        await console.Finished(await Assert.Single(answers, answer => answer.StatusCode is HttpStatusCode.Accepted).Accepted());
         Assert.Equal(3u, await sandbox.Depth(Queue));
     }
 

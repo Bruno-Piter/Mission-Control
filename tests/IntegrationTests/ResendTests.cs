@@ -63,7 +63,8 @@ public sealed class ResendTests
         var after = await console.GetFailure(failure.Id);
         Assert.Equal([FailureEventKind.Failed, FailureEventKind.Resent, FailureEventKind.Failed], after.Events.Select(e => e.Kind));
         Assert.NotEqual(before.Headers["MT-Fault-Timestamp"], after.Headers["MT-Fault-Timestamp"]);
-        Assert.Equal((failure.Id, FailureStatus.Open, 2), await OnlyFailure(console) is var again ? (again.Id, again.Status, again.TimesFailed) : default);
+        var again = await OnlyFailure(console);
+        Assert.Equal((failure.Id, FailureStatus.Open, 2), (again.Id, again.Status, again.TimesFailed));
     }
 
     [Fact]
@@ -156,7 +157,8 @@ public sealed class ResendTests
         await console.StopAsync();
         console = await sandbox.StartConsole();
 
-        Assert.Equal((0, 1), await console.Finished(resend) is var end ? (end.Sent, end.Skipped) : default);
+        var end = await console.Finished(resend);
+        Assert.Equal((0, 1), (end.Sent, end.Skipped));
         Assert.Equal([FailureEventKind.Failed, FailureEventKind.Done], (await console.GetFailure(failure.Id)).Events.Select(e => e.Kind));
     }
 

@@ -59,9 +59,10 @@ static class ConsoleClient
     public static Task<HttpResponseMessage> Discard(this WebApplication console, FailureGroup group) =>
         console.Post("api/discards", new GroupDiscard(group.Queue, group.ErrorType, group.LastFailedAt, DiscardReason.TestData));
 
-    public static async Task<Guid> Accepted(this Task<HttpResponseMessage> request)
+    public static async Task<Guid> Accepted(this Task<HttpResponseMessage> request) => await (await request).Accepted();
+
+    public static async Task<Guid> Accepted(this HttpResponseMessage answer)
     {
-        using var answer = await request;
         Assert.Equal(HttpStatusCode.Accepted, answer.StatusCode);
         return (await answer.Content.ReadFromJsonAsync<ResendAccepted>())!.Id;
     }
