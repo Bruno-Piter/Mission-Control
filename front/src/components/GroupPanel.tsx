@@ -70,7 +70,7 @@ export function GroupPanel({ selected, opened, status, lost }: Props) {
         {resend?.finishedAt && result(resend, status.at)}
       </p>
       <div role="status" className="result">
-        {discardIsNews && <Discarded discard={discard} now={status.at} lost={lost} />}
+        {discardIsNews && <Discarded key={discard.id} discard={discard} now={status.at} lost={lost} />}
       </div>
 
       {group && <Messages group={group} now={status.at} />}

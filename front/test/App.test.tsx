@@ -258,6 +258,22 @@ test("a discard can still be undone from its group when nothing is failing any m
   expect(detail().getByRole("button", { name: "Restaurar todas" })).toBeVisible();
 });
 
+test("two discards of the same group can be undone one after the other", async () => {
+  const older = aDiscard({ id: "discard-0", count: 1, left: 1, discardedAt: at(14, 4) });
+  const { console, user } = await open(
+    new FakeConsole({ ...failingStatus, history: { ...nothing, discards: [aDiscard(), older] } }),
+  );
+  await user.click(detail().getByRole("button", { name: "Restaurar todas" }));
+
+  await change(console, { history: { ...nothing, discards: [aDiscard({ restoredAt: at(14, 6) }), older] } });
+  await user.click(await detail().findByRole("button", { name: "Restaurar" }));
+
+  expect(console.asked.map(({ path }) => path)).toEqual([
+    "/api/discards/discard-1/restore",
+    "/api/discards/discard-0/restore",
+  ]);
+});
+
 test.each([
   ["1 já estava a caminho e foi concluída.", 11, 1],
   ["12 já estavam a caminho e foram concluídas.", 0, 0],
