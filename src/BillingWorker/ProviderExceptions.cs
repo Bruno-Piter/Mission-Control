@@ -2,7 +2,7 @@ using ServiceDefaults;
 
 namespace BillingWorker;
 
-/// <summary>The provider did not take the request, so nothing was charged.</summary>
+/// <summary>The provider did not take this request. An earlier attempt may still have charged.</summary>
 public sealed class ProviderUnavailableException(string message, Exception? inner = null)
     : TransientException(message, inner);
 

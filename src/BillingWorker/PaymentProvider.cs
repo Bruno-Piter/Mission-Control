@@ -44,7 +44,8 @@ public sealed class PaymentProvider(HttpClient http, TimeProvider clock)
                 HttpStatusCode.OK => await response.Content.ReadFromJsonAsync<Answer>(cancel),
                 HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests =>
                     throw new ProviderUnavailableException($"The provider answered {(int)response.StatusCode}."),
-                >= HttpStatusCode.InternalServerError =>
+                // 409 is how a provider says that the first call with this key is still running.
+                HttpStatusCode.Conflict or >= HttpStatusCode.InternalServerError =>
                     throw new ChargeOutcomeUnknownException($"The provider answered {(int)response.StatusCode}."),
                 _ => throw new UnexpectedProviderAnswerException($"The provider answered {(int)response.StatusCode}.")
             };

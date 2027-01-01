@@ -16,7 +16,9 @@ public static class BillingHost
         builder.Services.AddHttpClient<PaymentProvider>((services, http) =>
         {
             http.BaseAddress = services.GetRequiredService<IConfiguration>().GetValue<Uri>("PaymentProvider:Url");
-            http.Timeout = TimeSpan.FromSeconds(2);
+            // Windows takes two seconds to report that nobody is listening on a port. With less than that,
+            // a provider that is not running would look like one that may have charged.
+            http.Timeout = TimeSpan.FromSeconds(3);
         });
         configure?.Invoke(builder);
 

@@ -9,12 +9,13 @@ public class PaymentProviderTests
 {
     static readonly OrderCreated Order = new(Guid.NewGuid(), "ana", 120, "card", DateTimeOffset.UnixEpoch);
 
-    /// <summary>Waiting has to be worth it. For everything else a person is called at once.</summary>
+    /// <summary>Only these answers are worth waiting for. Any other goes to the console at once.</summary>
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, typeof(ProviderUnavailableException), true)]
     [InlineData(HttpStatusCode.TooManyRequests, typeof(ProviderUnavailableException), true)]
     [InlineData(HttpStatusCode.InternalServerError, typeof(ChargeOutcomeUnknownException), true)]
     [InlineData(HttpStatusCode.GatewayTimeout, typeof(ChargeOutcomeUnknownException), true)]
+    [InlineData(HttpStatusCode.Conflict, typeof(ChargeOutcomeUnknownException), true)]
     [InlineData(HttpStatusCode.BadRequest, typeof(UnexpectedProviderAnswerException), false)]
     [InlineData(HttpStatusCode.Unauthorized, typeof(UnexpectedProviderAnswerException), false)]
     public async Task What_the_provider_answers_decides_whether_waiting_will_help(HttpStatusCode answer, Type expected, bool worthWaiting)
