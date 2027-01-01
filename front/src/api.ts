@@ -133,6 +133,8 @@ export interface FailureDetail {
   body: string;
   headers: Record<string, string | null>;
   events: FailureEvent[];
+  /** While it is discarded. All of `count` come back together. */
+  discard: { id: string; count: number; reason: DiscardReason } | null;
 }
 
 export interface FailureEvent {

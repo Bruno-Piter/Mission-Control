@@ -1,4 +1,13 @@
-import type { Condition, FailureDetail, FailureGroup, OrderEvent, OrderStory, Resend, Status } from "../src/api";
+import type {
+  Condition,
+  Discard,
+  FailureDetail,
+  FailureGroup,
+  OrderEvent,
+  OrderStory,
+  Resend,
+  Status,
+} from "../src/api";
 
 /** Local time, so the tests read the same in any time zone. */
 export const at = (hour: number, minute = 0, second = 0, day = 4) =>
@@ -44,6 +53,17 @@ export const aResend = (over: Partial<Resend> = {}): Resend => ({
   ...over,
 });
 
+export const aDiscard = (over: Partial<Discard> = {}): Discard => ({
+  id: "discard-1",
+  queue: "billing-ordercreated",
+  errorType: "UnexpectedProviderAnswerException",
+  count: 12,
+  reason: "testData",
+  discardedAt: at(14, 5),
+  restoredAt: null,
+  ...over,
+});
+
 export const aFailure: FailureDetail = {
   id: "failure-1",
   queue: "billing-ordercreated",
@@ -63,6 +83,7 @@ export const aFailure: FailureDetail = {
     { at: at(14, 2, 38), kind: "resent", detail: null },
     { at: at(14, 2, 39), kind: "failed", detail: null },
   ],
+  discard: null,
 };
 
 export const anEvent = (kind: OrderEvent["kind"], over: Partial<OrderEvent> = {}): OrderEvent => ({

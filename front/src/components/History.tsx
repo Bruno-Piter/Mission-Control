@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { type Discard, restoreDiscard, type Severity, type Status } from "../api";
+import type { Severity, Status } from "../api";
 import { label, lasted } from "../text/conditions";
-import { discardReasons, refusal } from "../text/errors";
 import { clock } from "../text/format";
 import { messages } from "../text/queues";
 import { outcome } from "../text/resends";
-import { useAction } from "../useAction";
+import { Discarded } from "./Discarded";
 import css from "./History.module.css";
 import { Mark } from "./Mark";
 
@@ -52,24 +51,5 @@ export function History({ status, lost }: { status: Status; lost: boolean }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-export function Discarded({ discard, now, lost }: { discard: Discard; now: string; lost: boolean }) {
-  const restore = useAction(() => restoreDiscard(discard.id));
-  const reason = discardReasons[discard.reason].toLowerCase();
-
-  return (
-    <>
-      Descarte de {messages(discard.queue, discard.count)}: {reason}.{" "}
-      {discard.restoredAt ? (
-        `Desfeito às ${clock(discard.restoredAt, now)}.`
-      ) : (
-        <button type="button" className="link" disabled={lost || restore.isPending} onClick={() => restore.mutate()}>
-          Restaurar
-        </button>
-      )}
-      {restore.error && <p role="alert">{refusal(restore.error)}</p>}
-    </>
   );
 }

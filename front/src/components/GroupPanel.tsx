@@ -17,9 +17,9 @@ import { outcome, progress } from "../text/resends";
 import { useAction } from "../useAction";
 import { go, placeOf } from "../usePlace";
 import { DiscardButton } from "./DiscardButton";
+import { Discarded } from "./Discarded";
 import css from "./GroupPanel.module.css";
 import { sameGroup } from "./GroupTable";
-import { Discarded } from "./History";
 import { Link, Row } from "./Link";
 import { ResendDialog } from "./ResendDialog";
 
@@ -65,12 +65,12 @@ export function GroupPanel({ selected, opened, status, lost }: Props) {
         <Actions group={group} last={resend} status={status} lost={lost} />
       )}
       {resend?.finishedAt && (
-        <p className={css.result}>
+        <p className="result">
           Reenvio das {clock(resend.requestedAt, status.at)}: {outcome(resend)}.
         </p>
       )}
       {discardIsNews && (
-        <div className={css.result}>
+        <div className="result">
           <Discarded discard={discard} now={status.at} lost={lost} />
         </div>
       )}
@@ -148,7 +148,7 @@ function Actions({ group, last, status, lost }: ActionsProps) {
       </div>
       {brokerDown && <p>Reenviar depende do RabbitMQ, que não responde agora.</p>}
       {error && (
-        <p role="alert" className={css.result}>
+        <p role="alert" className="result">
           {refusal(error)}
         </p>
       )}

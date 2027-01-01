@@ -20,11 +20,6 @@
   gap: 8px;
 }
 
-.result {
-  padding-left: 12px;
-  border-left: 2px solid var(--outline);
-}
-
 .progress {
   display: flex;
   flex-wrap: wrap;

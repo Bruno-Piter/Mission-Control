@@ -113,6 +113,12 @@ button.link:hover:not(:disabled) {
   color: var(--ink);
 }
 
+/* What came of an action, next to where it was asked for. */
+.result {
+  padding-left: 12px;
+  border-left: 2px solid var(--outline);
+}
+
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

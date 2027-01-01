@@ -14,6 +14,7 @@ import { money, shortId } from "../text/format";
 import { useAction } from "../useAction";
 import { placeOf } from "../usePlace";
 import { DiscardButton } from "./DiscardButton";
+import { Discarded } from "./Discarded";
 import { Link } from "./Link";
 import css from "./MessagePanel.module.css";
 import { Story } from "./Story";
@@ -94,7 +95,20 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
           />
         </div>
       )}
-      {error && <p role="alert">{refusal(error)}</p>}
+      {failure.discard && (
+        <div className="result">
+          <Discarded
+            discard={{ ...failure.discard, queue: failure.queue, restoredAt: null }}
+            now={status.at}
+            lost={lost}
+          />
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="result">
+          {refusal(error)}
+        </p>
+      )}
 
       <div className={css.raw}>
         <details open>

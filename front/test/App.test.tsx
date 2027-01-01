@@ -6,7 +6,7 @@ import { App } from "../src/App";
 import type { OrdersLine, Status } from "../src/api";
 import { createQueryClient } from "../src/queryClient";
 import { FakeConsole } from "./fakeConsole";
-import { aCondition, aFailure, aGroup, anOrder, aResend, at, calmStatus, failingStatus } from "./samples";
+import { aCondition, aDiscard, aFailure, aGroup, anOrder, aResend, at, calmStatus, failingStatus } from "./samples";
 
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
@@ -251,18 +251,8 @@ test("a discard asks why, takes what was on screen and can be undone", async () 
     body: expect.objectContaining({ reason: "testData", upTo: at(14, 2, 13) }),
   });
 
-  const { queue, errorType } = aGroup();
-  const discard = {
-    id: "discard-1",
-    queue,
-    errorType,
-    count: 12,
-    reason: "testData",
-    discardedAt: at(14, 5),
-    restoredAt: null,
-  } as const;
-  await change(console, { ...calmStatus, history: { occurrences: [], resends: [], discards: [discard] } });
-  const [restore] = await screen.findAllByRole("button", { name: "Restaurar" });
+  await change(console, { ...calmStatus, history: { occurrences: [], resends: [], discards: [aDiscard()] } });
+  const [restore] = await screen.findAllByRole("button", { name: "Restaurar todas" });
   await user.click(restore as HTMLElement);
 
   expect(console.asked.at(-1)?.path).toBe("/api/discards/discard-1/restore");
@@ -322,6 +312,30 @@ test("somebody asks about an order: from its number to the failure that stopped 
 
   expect(window.location.search).toBe(messageLink);
   expect(await screen.findByRole("button", { name: "Reenviar esta mensagem" })).toBeEnabled();
+});
+
+async function openMessage(failure = aFailure) {
+  const console = new FakeConsole(failingStatus);
+  console.failure = failure;
+  linkTo(messageLink);
+  const page = await open(console);
+  await detail().findByRole("heading", { name: "Pedido …a571c2e4" });
+  return page;
+}
+
+test.each([
+  [1, "Restaurar"],
+  [12, "Restaurar todas"],
+])("a discard of %i can be undone from the page of the message", async (count, name) => {
+  const { console, user } = await openMessage({
+    ...aFailure,
+    status: "discarded",
+    discard: { id: "discard-1", count, reason: "testData" },
+  });
+
+  await user.click(button(name));
+
+  expect(console.asked.at(-1)?.path).toBe("/api/discards/discard-1/restore");
 });
 
 test.each([
