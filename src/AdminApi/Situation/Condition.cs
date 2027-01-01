@@ -5,6 +5,9 @@ public enum ConditionKind
 {
     DatabaseDown,
     BrokerDown,
+
+    /// <summary>order-api answers and cannot reach its own database, so it cannot take an order either.</summary>
+    OrdersRefused,
     ServiceDown,
 
     /// <summary>Messages that failed and will not go through by themselves.</summary>
@@ -63,7 +66,7 @@ public static class Conditions
     /// </summary>
     public static TimeSpan Patience(this ConditionKind kind) => TimeSpan.FromSeconds(kind switch
     {
-        ConditionKind.DatabaseDown or ConditionKind.BrokerDown => 3,
+        ConditionKind.DatabaseDown or ConditionKind.BrokerDown or ConditionKind.OrdersRefused => 3,
         ConditionKind.ServiceDown or ConditionKind.LostOrders or ConditionKind.UnreadFailures or ConditionKind.EventsNotSent => 10,
         ConditionKind.Disconnected => 15,
         _ => 0

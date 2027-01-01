@@ -27,6 +27,18 @@ public class DiagnosisTests
     }
 
     [Fact]
+    public void An_order_api_that_answers_and_cannot_read_its_orders_takes_no_orders_either()
+    {
+        var sample = AllWell() with { Orders = null };
+
+        Assert.Equal([new Condition(ConditionKind.OrdersRefused, "order-api")], Diagnosis.Of(sample));
+
+        // When it does not answer at all, that says everything.
+        var dead = sample with { Services = new Dictionary<string, ServiceHealth?>(Services()) { ["order-api"] = null } };
+        Assert.Equal([new Condition(ConditionKind.ServiceDown, "order-api")], Diagnosis.Of(dead));
+    }
+
+    [Fact]
     public void Without_consumers_it_is_the_worker_that_says_whether_it_is_dead_waiting_or_disconnected()
     {
         var unread = AllWell() with { Queues = Queues(billing: 40, billingConsumers: 0) };
@@ -103,7 +115,7 @@ public class DiagnosisTests
     {
         var sample = AllWell() with
         {
-            Services = Services(billing: null, notifier: new ServiceHealth(new Wait(Now, "NpgsqlException"))),
+            Services = Services(billing: null, notifier: new ServiceHealth(new Wait(Now, "DatabaseUnavailableException"))),
             Orders = null,
             Queues = [.. Queues(billing: 2), new QueueDepth("billing-ordercreated_error", 1, 0, 0)],
             Failures = Failures(Group("billing-ordercreated", "X", open: 1, Now, resent: 1))
@@ -111,6 +123,7 @@ public class DiagnosisTests
 
         Assert.Equal(
             [
+                (ConditionKind.OrdersRefused, Severity.Fault),
                 (ConditionKind.ServiceDown, Severity.Fault),
                 (ConditionKind.Failures, Severity.Fault),
                 (ConditionKind.Waiting, Severity.Caution),

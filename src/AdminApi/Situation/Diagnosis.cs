@@ -18,6 +18,8 @@ public static class Diagnosis
             yield return new Condition(ConditionKind.DatabaseDown, "postgres");
         if (sample.Queues is null)
             yield return new Condition(ConditionKind.BrokerDown, "rabbitmq", sample.Orders?.EventsToSend ?? 0);
+        if (sample.Orders is null && sample.Services[Stage.Orders.Service] is not null)
+            yield return new Condition(ConditionKind.OrdersRefused, Stage.Orders.Service);
 
         foreach (var stage in Stage.All)
         {

@@ -1,3 +1,4 @@
+using System.Net;
 using AdminApi.Broker;
 using AdminApi.Situation;
 using IntegrationTests.Support;
@@ -65,6 +66,25 @@ public sealed class StatusTests
             $"INSERT INTO orders (id, customer_id, amount, payment_method, accepted_at) VALUES ('{id}', 'ana', 120, 'card', now() - interval '2 minutes') RETURNING id");
 
         Assert.Equal(id.ToString(), (await console.Shows(ConditionKind.LostOrders)).Conditions[0].Subject);
+    }
+
+    [Fact]
+    public async Task An_order_api_without_its_database_is_up_and_takes_no_orders()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var wire = sandbox.WireToDatabase();
+        var orders = await sandbox.StartOrders(database: wire);
+        await sandbox.StartBilling();
+        await sandbox.StartNotifier();
+        var console = await sandbox.StartConsole(Hurry);
+        await console.Shows();
+
+        wire.Cut();
+
+        var status = await console.Shows(ConditionKind.OrdersRefused);
+        Assert.True(status.Stages[0].Alive);
+        Assert.Null(status.Orders);
+        Assert.Equal(HttpStatusCode.InternalServerError, (await orders.PutOrder(Guid.CreateVersion7())).StatusCode);
     }
 
     [Fact]
