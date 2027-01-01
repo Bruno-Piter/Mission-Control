@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { Status } from "../api";
 import { label } from "../text/conditions";
 import type { Situation } from "../text/situation";
-import { go } from "../usePlace";
 import css from "./Headline.module.css";
+import { Link } from "./Link";
 import { Mark } from "./Mark";
 
 interface Props {
@@ -34,9 +34,9 @@ export function Headline({ situation, status, retry }: Props) {
         )}
         {command && <Command key={command} text={command} />}
         {order && (
-          <button type="button" onClick={() => go({ order })}>
-            Abrir o pedido
-          </button>
+          <Link to={{ order }} className="link">
+            {status?.conditions[0]?.count === 1 ? "Abrir o pedido" : "Abrir o mais antigo"}
+          </Link>
         )}
         {others.length > 0 && (
           <ul aria-label="Também agora">

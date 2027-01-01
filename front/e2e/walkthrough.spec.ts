@@ -47,7 +47,7 @@ test("an incident, from the first failure to the last order", async ({ console, 
   });
 
   await test.step("one of the orders tells all of it, and so does its trace", async () => {
-    await console.press("Abrir um dos pedidos");
+    await page.getByRole("link", { name: "Abrir um dos pedidos" }).click();
     const story = detail.getByRole("listitem");
     await expect(story.last()).toHaveText(/Cliente avisado$/);
     await expect(story.first()).toHaveText(/Pedido aceito$/);

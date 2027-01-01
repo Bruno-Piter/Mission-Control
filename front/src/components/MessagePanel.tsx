@@ -12,8 +12,9 @@ import {
 import { refusal } from "../text/errors";
 import { money, shortId } from "../text/format";
 import { useAction } from "../useAction";
-import { go, openOrder } from "../usePlace";
+import { placeOf } from "../usePlace";
 import { DiscardButton } from "./DiscardButton";
+import { Link } from "./Link";
 import css from "./MessagePanel.module.css";
 import { Story } from "./Story";
 
@@ -33,10 +34,10 @@ export function MessagePanel({ id, group, status, lost }: Props) {
 
   return (
     <>
-      <button type="button" className="link" onClick={() => go({ queue: group.queue, error: group.errorType })}>
+      <Link to={placeOf(group)} className="link">
         Voltar ao grupo
-      </button>
-      {failure && <Message failure={failure} status={status} lost={lost} />}
+      </Link>
+      {failure && <Message failure={failure} group={group} status={status} lost={lost} />}
       {error && !failure && (
         <p>
           {error instanceof NotFound
@@ -48,7 +49,7 @@ export function MessagePanel({ id, group, status, lost }: Props) {
   );
 }
 
-function Message({ failure, status, lost }: { failure: FailureDetail; status: Status; lost: boolean }) {
+function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure: FailureDetail }) {
   const resend = useAction(() => resendMessage(failure.id));
   const discard = useAction((reason: DiscardReason) => discardMessage(failure.id, reason));
   const brokerDown = status.conditions.some(({ kind }) => kind === "brokerDown");
@@ -73,9 +74,9 @@ function Message({ failure, status, lost }: { failure: FailureDetail; status: St
       </p>
       <Story events={failure.events.map((event) => ({ ...event, failure }))} now={status.at} />
       {orderId && (
-        <button type="button" className="link" onClick={() => openOrder(orderId)}>
+        <Link to={{ ...placeOf(group, failure.id), order: orderId }} className="link">
           Ver o pedido inteiro
-        </button>
+        </Link>
       )}
 
       {(failure.status === "open" || failure.status === "resent") && (

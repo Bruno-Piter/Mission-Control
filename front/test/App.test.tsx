@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
@@ -26,6 +26,12 @@ async function open(console: FakeConsole) {
 
 const headline = () => screen.getByRole("status");
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const link = (name: string) => screen.getByRole("link", { name });
+/** The column "Qtd" of the groups, from top to bottom. */
+const openFailures = () => {
+  const [, ...rows] = within(screen.getAllByRole("table")[0] as HTMLElement).getAllByRole("row");
+  return rows.map((row) => within(row).getAllByRole("cell")[0]?.textContent);
+};
 const seconds = (amount: number) => vi.advanceTimersByTimeAsync(amount * 1000);
 
 /** The page looks once a second. */
@@ -96,7 +102,7 @@ test("the next step is to test with one, and only after that to send everything"
   expect(button("Reenviar 1 para testar")).toHaveClass("main");
 });
 
-test("sends the messages that were on screen and not the ones that failed while somebody was reading", async () => {
+test("sends the messages that were on screen, even when others failed while somebody was reading", async () => {
   const { console, user } = await open(new FakeConsole(failingStatus));
   await user.click(button("Reenviar 12 mensagens"));
   const dialog = screen.getByRole("dialog", { name: "Reenviar 12 mensagens para billing-ordercreated?" });
@@ -132,24 +138,91 @@ test.each([
 
 test("a group that was settled stays on the screen until the person closes it", async () => {
   const { console, user } = await open(new FakeConsole(failingStatus));
-  await user.click(button("O provedor respondeu fora do contrato"));
-  expect(window.location.search).toBe("?queue=billing-ordercreated&error=UnexpectedProviderAnswerException");
+  await user.click(link("O provedor respondeu fora do contrato"));
+  expect(window.location.search).toBe(groupLink);
 
   await change(console, calmStatus);
   await waitFor(() => expect(headline()).toHaveTextContent("Nada a fazer."));
-  expect(screen.getByText("sem falhas abertas")).toBeVisible();
+  expect(openFailures()).toEqual(["0"]);
   expect(screen.getByText("Nenhuma falha aberta neste grupo.")).toBeVisible();
 
-  await user.click(button("Fechar"));
-  expect(screen.queryByText("sem falhas abertas")).not.toBeInTheDocument();
+  await user.click(link("Fechar"));
+  expect(screen.getByText("Nenhuma falha aberta.")).toBeVisible();
   expect(window.location.search).toBe("");
 });
 
-test("on a phone the focus follows what was opened, once, and not every time the numbers change", async () => {
+const otherGroup = aGroup({
+  queue: "notifier-billingcompleted",
+  errorType: "DatabaseUnavailableException",
+  open: 2,
+});
+
+test("the row of a group that was settled stays in its place, and so does the focus on it", async () => {
+  const { console, user } = await open(new FakeConsole({ ...failingStatus, groups: [aGroup(), otherGroup] }));
+  await user.click(link("O provedor respondeu fora do contrato"));
+
+  await change(console, { groups: [otherGroup] });
+
+  await waitFor(() => expect(openFailures()).toEqual(["0", "2"]));
+  expect(link("O provedor respondeu fora do contrato")).toHaveFocus();
+});
+
+test("the group that nobody chose stays the same until nothing is failing", async () => {
+  const { console } = await open(new FakeConsole({ ...failingStatus, groups: [aGroup(), otherGroup] }));
+  expect(detail().getByRole("heading", { name: "O provedor respondeu fora do contrato" })).toBeVisible();
+
+  await change(console, { groups: [otherGroup] });
+  expect(await detail().findByText("Nenhuma falha aberta neste grupo.")).toBeVisible();
+  expect(detail().getByRole("heading", { name: "O provedor respondeu fora do contrato" })).toBeVisible();
+  expect(openFailures()).toEqual(["0", "2"]);
+
+  await change(console, { groups: [] });
+  expect(await detail().findByRole("heading", { name: "Como ler esta tela" })).toBeVisible();
+});
+
+test("closing a group that was settled goes on to the next problem", async () => {
+  const { console, user } = await open(new FakeConsole({ ...failingStatus, groups: [aGroup(), otherGroup] }));
+  await user.click(link("O provedor respondeu fora do contrato"));
+  await change(console, { groups: [otherGroup] });
+
+  await user.click(await screen.findByRole("link", { name: "Fechar" }));
+
+  expect(detail().getByRole("heading", { name: "O banco ficou fora do ar por tempo demais" })).toBeVisible();
+});
+
+test("a row opens wherever it is clicked, and is one step to come back from", async () => {
+  const { user } = await open(new FakeConsole(failingStatus));
+  const steps = window.history.length;
+
+  await user.click(screen.getByRole("cell", { name: "12" }));
+  expect(window.location.search).toBe(groupLink);
+  await user.click(link("O provedor respondeu fora do contrato"));
+
+  expect(window.history.length).toBe(steps + 1);
+});
+
+test("with Ctrl the browser opens it in another tab, and this one stays where it is", async () => {
+  await open(new FakeConsole(failingStatus));
+  const group = link("O provedor respondeu fora do contrato");
+  expect(group).toHaveAttribute("href", groupLink);
+
+  let left = false;
+  const browser = (event: Event) => {
+    left = !event.defaultPrevented;
+    event.preventDefault();
+  };
+  window.addEventListener("click", browser, { once: true });
+  fireEvent.click(group, { ctrlKey: true });
+
+  expect(left).toBe(true);
+  expect(window.location.search).toBe("");
+});
+
+test("on a phone the focus follows what was opened, and only once", async () => {
   vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
   const { user } = await open(new FakeConsole(failingStatus));
 
-  await user.click(button("O provedor respondeu fora do contrato"));
+  await user.click(link("O provedor respondeu fora do contrato"));
   expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
 
   button("Descartar").focus();
@@ -196,7 +269,8 @@ test("a discard asks why, takes what was on screen and can be undone", async () 
 });
 
 const linkTo = (search: string) => window.history.replaceState(null, "", search);
-const messageLink = "?queue=billing-ordercreated&error=UnexpectedProviderAnswerException&message=failure-1";
+const groupLink = "?queue=billing-ordercreated&error=UnexpectedProviderAnswerException";
+const messageLink = `${groupLink}&message=failure-1`;
 const detail = () => within(screen.getByRole("region", { name: "Detalhe" }));
 const lines = () =>
   detail()
@@ -224,14 +298,14 @@ test("from a message to its whole order and back, with the focus going along", a
   linkTo(messageLink);
   const { user } = await open(console);
 
-  await user.click(await screen.findByRole("button", { name: "Ver o pedido inteiro" }));
+  await user.click(await screen.findByRole("link", { name: "Ver o pedido inteiro" }));
   expect(await detail().findByText(/cliente-07/)).toHaveTextContent("aceito, sem resultado da cobrança");
   expect(lines()[0]).toBe("14:02:10 Pedido aceito");
-  expect(screen.getByRole("link", { name: "Abrir o trace no Jaeger" })).toHaveAttribute("href", anOrder.trace);
-  expect(screen.queryByRole("button", { name: "Ver a falha" })).not.toBeInTheDocument();
+  expect(link("Abrir o trace no Jaeger")).toHaveAttribute("href", anOrder.trace);
+  expect(screen.queryByRole("link", { name: "Ver a falha" })).not.toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
 
-  await user.click(button("Voltar à mensagem"));
+  await user.click(link("Voltar à mensagem"));
   expect(window.location.search).toBe(messageLink);
   expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
 });
@@ -244,18 +318,37 @@ test("somebody asks about an order: from its number to the failure that stopped 
 
   await user.type(screen.getByRole("textbox", { name: "Pedido" }), `  ${anOrder.id} {Enter}`);
   expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
-  await user.click(await screen.findByRole("button", { name: "Ver a falha" }));
+  await user.click(await screen.findByRole("link", { name: "Ver a falha" }));
 
   expect(window.location.search).toBe(messageLink);
   expect(await screen.findByRole("button", { name: "Reenviar esta mensagem" })).toBeEnabled();
 });
 
-test("says so when no order has that number, whatever was typed", async () => {
-  const { user } = await open(new FakeConsole(calmStatus));
+test.each([
+  ["another order", anOrder.id.replace("c2e4", "c2e5"), "Nenhum pedido tem este número."],
+  ["the end that the lists show", "a571c2e4", "Use o número inteiro do pedido, com 36 caracteres."],
+  ["something else", "a/b", "Use o número inteiro do pedido, com 36 caracteres."],
+])("says so when the number is of %s", async (_, typed, answer) => {
+  const console = new FakeConsole(calmStatus);
+  console.order = anOrder;
+  const { user } = await open(console);
 
-  await user.type(screen.getByRole("textbox", { name: "Pedido" }), "a/b{Enter}");
+  await user.type(screen.getByRole("textbox", { name: "Pedido" }), `${typed}{Enter}`);
 
-  expect(await screen.findByText("Nenhum pedido tem este número.")).toBeVisible();
+  expect(await screen.findByText(answer)).toBeVisible();
+});
+
+test("what is opened starts from its beginning", async () => {
+  const console = new FakeConsole(failingStatus);
+  console.failure = aFailure;
+  linkTo(messageLink);
+  const { user } = await open(console);
+  const pane = screen.getByRole("region", { name: "Detalhe" });
+  pane.scrollTop = 300;
+
+  await user.click(link("Voltar ao grupo"));
+
+  expect(pane.scrollTop).toBe(0);
 });
 
 test("an order that could not be read shows up by itself as soon as it can", async () => {
@@ -277,7 +370,7 @@ test("an order that stopped without a message can be opened from the headline", 
   console.order = { ...anOrder, events: anOrder.events.slice(0, 1) };
   const { user } = await open(console);
 
-  await user.click(button("Abrir o pedido"));
+  await user.click(link("Abrir o pedido"));
 
   await waitFor(() => expect(lines()).toEqual(["14:02:10 Pedido aceito"]));
 });
@@ -297,7 +390,7 @@ test("a scenario says what it did, and the provider says what it charged", async
   expect(bar.getByRole("button", { current: true })).toHaveTextContent("Cobrou, mas a resposta se perdeu");
 
   await user.click(bar.getByRole("button", { name: "Provedor normal" }));
-  await user.click(bar.getByRole("button", { name: "Abrir um dos pedidos" }));
+  await user.click(link("Abrir um dos pedidos"));
   expect(window.location.search).toBe(`?order=${anOrder.id}`);
 });
 

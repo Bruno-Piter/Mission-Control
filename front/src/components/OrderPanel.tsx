@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { getOrder, NotFound, type OrderStory } from "../api";
 import { money, shortId } from "../text/format";
 import { standing } from "../text/story";
-import { closeOrder, go, type Place } from "../usePlace";
+import { type Place, placeOf } from "../usePlace";
+import { Link } from "./Link";
 import css from "./OrderPanel.module.css";
 import { Story } from "./Story";
 
@@ -13,6 +14,10 @@ interface Props {
   now: string;
 }
 
+/** Lists only show the end of a number, so that is what somebody may try first. */
+const unknown = (id: string) =>
+  id.length === 36 ? "Nenhum pedido tem este número." : "Use o número inteiro do pedido, com 36 caracteres.";
+
 export function OrderPanel({ id, place, now }: Props) {
   const { data: order, error } = useQuery({
     queryKey: ["order", id],
@@ -22,18 +27,16 @@ export function OrderPanel({ id, place, now }: Props) {
 
   return (
     <>
-      <button type="button" className={`link ${place.queue ? "" : css.close}`} onClick={closeOrder}>
+      <Link to={{ ...place, order: undefined }} className={`link ${place.queue ? "" : css.close}`}>
         {place.message ? "Voltar à mensagem" : place.queue ? "Voltar ao grupo" : "Fechar"}
-      </button>
+      </Link>
       <h2 className={css.title}>
         Pedido <code translate="no">{shortId(id)}</code>
       </h2>
       {order && <Order order={order} from={place.message} now={now} />}
       {error && !order && (
         <p>
-          {error instanceof NotFound
-            ? "Nenhum pedido tem este número."
-            : "Não deu para ler o pedido agora. Ele aparece aqui assim que der."}
+          {error instanceof NotFound ? unknown(id) : "Não deu para ler o pedido agora. Ele aparece aqui assim que der."}
         </p>
       )}
     </>
@@ -53,16 +56,12 @@ function Order({ order, from, now }: { order: OrderStory; from?: string; now: st
       <Story events={order.events} now={now} />
       <p className={css.links}>
         {failure && failure.id !== from && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => go({ queue: failure.queue, error: failure.errorType, message: failure.id })}
-          >
+          <Link to={placeOf(failure, failure.id)} className="link">
             Ver a falha
-          </button>
+          </Link>
         )}
         {order.trace && (
-          <a href={order.trace} target="_blank" rel="noreferrer">
+          <a href={order.trace} target="_blank" rel="noreferrer" className="link">
             Abrir o trace no Jaeger
           </a>
         )}

@@ -1,8 +1,9 @@
 import type { FailureGroup, GroupKey } from "../api";
 import { guidance } from "../text/errors";
 import { clock, money } from "../text/format";
-import { go } from "../usePlace";
+import { placeOf } from "../usePlace";
 import css from "./GroupTable.module.css";
+import { Link, Row } from "./Link";
 import { Mark } from "./Mark";
 
 interface Props {
@@ -11,13 +12,15 @@ interface Props {
   now: string;
 }
 
-/** Oldest first and always in the same order, so a row never moves under the cursor. */
+/** Always by queue and error, which do not change, so that no row moves under the cursor. */
 export function GroupTable({ groups, selected, now }: Props) {
+  const rows: GroupKey[] = [...groups];
   // One that was settled while open stays until the person leaves it. Otherwise the row would
   // vanish with the focus on it, along with the result of what was just done.
-  const settled = selected && !groups.some((group) => sameGroup(group, selected)) ? selected : undefined;
+  if (selected && !groups.some((group) => sameGroup(group, selected))) rows.push(selected);
+  rows.sort((one, other) => keyOf(one).localeCompare(keyOf(other)));
 
-  if (groups.length === 0 && !settled) return <p className={css.empty}>Nenhuma falha aberta.</p>;
+  if (rows.length === 0) return <p className={css.empty}>Nenhuma falha aberta.</p>;
 
   return (
     <table className={css.groups}>
@@ -35,39 +38,30 @@ export function GroupTable({ groups, selected, now }: Props) {
         </tr>
       </thead>
       <tbody>
-        {groups.map((group) => (
-          <tr key={`${group.queue} ${group.errorType}`} aria-current={sameGroup(group, selected) || undefined}>
-            <th scope="row">
-              <Name of={group} severity={group.open > 0 ? "fault" : "active"} />
-              <code translate="no">{group.queue}</code>
-              {group.resent > 0 && <small>{group.resent} a caminho</small>}
-            </th>
-            <td>{group.open}</td>
-            <td>{clock(group.firstFailedAt, now)}</td>
-            <td className={css.extra}>{clock(group.lastFailedAt, now)}</td>
-            <td className={css.extra}>{money(group.amount)}</td>
-          </tr>
-        ))}
-        {settled && (
-          <tr aria-current>
-            <th scope="row">
-              <Name of={settled} />
-              <code translate="no">{settled.queue}</code>
-            </th>
-            <td colSpan={4}>sem falhas abertas</td>
-          </tr>
-        )}
+        {rows.map((row) => {
+          const group = groups.find((candidate) => sameGroup(candidate, row));
+          return (
+            <Row key={keyOf(row)} to={placeOf(row)} aria-current={sameGroup(row, selected) || undefined}>
+              <th scope="row">
+                <Link to={placeOf(row)}>
+                  <span>{group && <Mark severity={group.open > 0 ? "fault" : "active"} />}</span>
+                  {guidance(row.errorType).title}
+                </Link>
+                <code translate="no">{row.queue}</code>
+                {group && group.resent > 0 && <small>{group.resent} a caminho</small>}
+              </th>
+              <td>{group?.open ?? 0}</td>
+              <td>{group && clock(group.firstFailedAt, now)}</td>
+              <td className={css.extra}>{group && clock(group.lastFailedAt, now)}</td>
+              <td className={css.extra}>{group && money(group.amount)}</td>
+            </Row>
+          );
+        })}
       </tbody>
     </table>
   );
 }
 
-const Name = ({ of: { queue, errorType }, severity }: { of: GroupKey; severity?: "fault" | "active" }) => (
-  <button type="button" onClick={() => go({ queue, error: errorType })}>
-    <span>{severity && <Mark severity={severity} />}</span>
-    {guidance(errorType).title}
-  </button>
-);
+export const keyOf = ({ queue, errorType }: GroupKey) => `${queue} ${errorType}`;
 
-export const sameGroup = (one: GroupKey, other?: GroupKey) =>
-  one.queue === other?.queue && one.errorType === other.errorType;
+export const sameGroup = (one: GroupKey, other?: GroupKey) => other !== undefined && keyOf(one) === keyOf(other);

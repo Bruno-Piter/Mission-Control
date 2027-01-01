@@ -40,8 +40,8 @@
 }
 
 .groups tbody tr {
-  position: relative;
   border-top: 1px solid var(--hairline);
+  cursor: pointer;
 }
 
 @media (hover: hover) {
@@ -54,38 +54,18 @@
   background: var(--selected);
 }
 
-.groups button {
+.groups a {
   display: grid;
   grid-template-columns: 10px 1fr;
   gap: 8px;
-  width: 100%;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.groups button span {
+.groups a span {
   display: flex;
   align-items: center;
   height: 20px;
-}
-
-/* The whole row is the button. */
-.groups button::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.groups button:focus-visible {
-  outline: none;
-}
-
-.groups button:focus-visible::after {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
 }
 
 .groups :is(code, small) {

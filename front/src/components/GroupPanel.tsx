@@ -15,20 +15,23 @@ import { guidance, refusal } from "../text/errors";
 import { clock, count, isAfter, money, shortId } from "../text/format";
 import { outcome, progress } from "../text/resends";
 import { useAction } from "../useAction";
-import { go } from "../usePlace";
+import { go, placeOf } from "../usePlace";
 import { DiscardButton } from "./DiscardButton";
 import css from "./GroupPanel.module.css";
 import { sameGroup } from "./GroupTable";
 import { Discarded } from "./History";
+import { Link, Row } from "./Link";
 import { ResendDialog } from "./ResendDialog";
 
 interface Props {
   selected: GroupKey;
+  /** False when it is only here because nobody chose one. */
+  opened: boolean;
   status: Status;
   lost: boolean;
 }
 
-export function GroupPanel({ selected, status, lost }: Props) {
+export function GroupPanel({ selected, opened, status, lost }: Props) {
   const group = status.groups?.find((candidate) => sameGroup(candidate, selected));
   const resend = status.history?.resends.find((candidate) => sameGroup(candidate, selected));
   const discard = status.history?.discards.find((candidate) => sameGroup(candidate, selected) && !candidate.restoredAt);
@@ -73,10 +76,10 @@ export function GroupPanel({ selected, status, lost }: Props) {
       )}
 
       {group && <Messages group={group} now={status.at} />}
-      {settled && (
-        <button type="button" className={css.close} onClick={() => go({})}>
+      {settled && opened && (
+        <Link to={{}} className={`link ${css.close}`}>
           Fechar
-        </button>
+        </Link>
       )}
     </>
   );
@@ -108,7 +111,7 @@ function Actions({ group, last, status, lost }: ActionsProps) {
   const send = (of: FailureGroup, limit?: number) => {
     setAsking(undefined);
     // What was only shown is now being worked on, so it stays open when it is settled.
-    go({ queue: group.queue, error: group.errorType });
+    go(placeOf(group));
     resend.mutate({ of, limit });
   };
 
@@ -138,7 +141,7 @@ function Actions({ group, last, status, lost }: ActionsProps) {
           question={({ open }) => `Por que descartar ${count(open, "mensagem", "mensagens")}?`}
           disabled={busy}
           discard={(of, reason) => {
-            go({ queue: group.queue, error: group.errorType });
+            go(placeOf(group));
             discard.mutate({ of, reason });
           }}
         />
@@ -205,16 +208,16 @@ function Messages({ group, now }: { group: FailureGroup; now: string }) {
       </thead>
       <tbody>
         {data.messages.map((message) => (
-          <tr key={message.id}>
+          <Row key={message.id} to={placeOf(group, message.id)}>
             <th scope="row">
-              <button type="button" onClick={() => go({ queue, error: errorType, message: message.id })}>
+              <Link to={placeOf(group, message.id)}>
                 {message.orderId ? <code translate="no">{shortId(message.orderId)}</code> : "sem pedido"}
-              </button>
+              </Link>
             </th>
             <td>{message.amount === null ? "–" : money(message.amount)}</td>
             <td>{message.status === "resent" ? "a caminho" : count(message.timesFailed, "vez", "vezes")}</td>
             <td>{clock(message.lastFailedAt, now)}</td>
-          </tr>
+          </Row>
         ))}
       </tbody>
     </table>

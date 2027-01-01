@@ -73,8 +73,8 @@
 }
 
 .messages tbody tr {
-  position: relative;
   border-top: 1px solid var(--hairline);
+  cursor: pointer;
 }
 
 @media (hover: hover) {
@@ -83,26 +83,9 @@
   }
 }
 
-.messages button {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.messages button::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.messages button:focus-visible {
-  outline: none;
-}
-
-.messages button:focus-visible::after {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
+.messages a {
+  color: var(--ink);
+  text-decoration: none;
 }
 
 @media (max-width: 900px) {

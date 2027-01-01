@@ -3,7 +3,8 @@ import { useState } from "react";
 import { getSimulation, NotFound, runSimulation, type Scenario } from "../api";
 import { ledger, scenarios } from "../text/simulation";
 import { useAction } from "../useAction";
-import { openOrder } from "../usePlace";
+import { usePlace } from "../usePlace";
+import { Link } from "./Link";
 import css from "./SimulationBar.module.css";
 
 /** An installation without a simulated provider does not have it. */
@@ -13,6 +14,7 @@ export function SimulationBar() {
     queryFn: ({ signal }) => getSimulation(signal),
     refetchInterval: ({ state }) => (state.error instanceof NotFound ? false : 2_000),
   });
+  const place = usePlace();
   const [example, setExample] = useState<string>();
   const run = useAction(async (scenario: Scenario) => {
     const { orders } = await runSimulation(scenario);
@@ -46,9 +48,9 @@ export function SimulationBar() {
           </p>
         )}
         {example && (
-          <button type="button" className="link" onClick={() => openOrder(example)}>
+          <Link to={{ ...place, order: example }} className="link">
             Abrir um dos pedidos
-          </button>
+          </Link>
         )}
         <p>{error ? "Sem leitura do extrato agora." : `Extrato do provedor: ${ledger(simulation)}`}</p>
       </div>
