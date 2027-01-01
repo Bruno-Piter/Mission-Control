@@ -1,48 +1,26 @@
 using BillingWorker.Data;
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Shared.Contracts;
 
 namespace BillingWorker;
 
-public class OrderCreatedConsumer : IConsumer<OrderCreated>
+/// <summary>
+/// There is no outbox here. The broker holds the message until this method returns, so a crash on
+/// any line runs it again from the top: the provider recognises the order id, the insert finds the
+/// row already there, and the event goes out from the stored row.
+/// </summary>
+public sealed class OrderCreatedConsumer(BillingDbContext db, PaymentProvider provider) : IConsumer<OrderCreated>
 {
-    private readonly BillingDbContext _db;
-    private readonly IPublishEndpoint _publisher;
-
-    public OrderCreatedConsumer(BillingDbContext db, IPublishEndpoint publisher)
-    {
-        _db = db;
-        _publisher = publisher;
-    }
-
     public async Task Consume(ConsumeContext<OrderCreated> context)
     {
         var order = context.Message;
+        var cancel = context.CancellationToken;
 
-        var charge = await _db.ProcessedOrders.FindAsync(order.OrderId) ?? await Charge(order);
+        var charge = await db.Charges.AsNoTracking().SingleOrDefaultAsync(c => c.OrderId == order.OrderId, cancel)
+            ?? await db.Keep(await provider.Charge(order, cancel), cancel);
 
-        // Published from the stored row, and also when the row was already there:
-        // finding it means a previous delivery charged, not that it got as far as this line.
-        await _publisher.Publish(new BillingCompleted(
-            OrderId: charge.OrderId,
-            CustomerId: charge.CustomerId,
-            Amount: charge.Amount,
-            BilledAtUtc: charge.ProcessedAtUtc,
-            CorrelationId: order.CorrelationId
-        ));
-    }
-
-    async Task<ProcessedOrder> Charge(OrderCreated order)
-    {
-        var charge = new ProcessedOrder
-        {
-            OrderId = order.OrderId,
-            CustomerId = order.CustomerId,
-            Amount = order.Amount,
-            ProcessedAtUtc = DateTimeOffset.UtcNow
-        };
-        _db.ProcessedOrders.Add(charge);
-        await _db.SaveChangesAsync();
-        return charge;
+        // Also when the row was already there: the delivery that charged may have died before this line.
+        await context.Publish(charge.ToEvent(), cancel);
     }
 }

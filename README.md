@@ -2,7 +2,7 @@
 
 Plataforma de **integração com microsserviços** .NET 10 que demonstra:
 - **Mensageria** com RabbitMQ + MassTransit
-- **Idempotência** no consumidor de billing (SQLite/EF Core)
+- **Idempotência** no consumidor de billing (PostgreSQL/EF Core)
 - **Observabilidade** com OpenTelemetry + Jaeger
 - **Admin API** para listar filas e **reprocessar DLQ**
 - **Dashboard React** para operar (criar pedidos, monitorar filas e reprocessar DLQ) + experiência do usuário mais fluida
@@ -24,7 +24,7 @@ flowchart LR
   end
 
   OrderApi[["Order API (.NET)"]] -->|"publish OrderCreated"| RabbitMQ[(RabbitMQ)]
-  RabbitMQ -->|"consume"| BillingWorker[["Billing Worker (.NET + EF/SQLite)"]]
+  RabbitMQ -->|"consume"| BillingWorker[["Billing Worker (.NET + EF/PostgreSQL)"]]
   BillingWorker -->|"publish BillingCompleted"| RabbitMQ
   RabbitMQ -->|"consume"| NotifierWorker[["Notifier Worker (.NET)"]]
 
@@ -44,10 +44,10 @@ flowchart LR
 ## 🧰 Tech Stack 🧰
 
 - **.NET 10** (Minimal APIs & Worker Service), **MassTransit**, **RabbitMQ**
-- **EF Core + SQLite** (idempotência por `OrderId`)
+- **EF Core + PostgreSQL** (idempotência por `OrderId`)
 - **OpenTelemetry** → **Jaeger**
 - **Vite + React + TS + Tailwind** (dashboard)
-- **Docker Compose** (RabbitMQ + Jaeger)
+- **Docker Compose** (RabbitMQ + PostgreSQL + Jaeger)
 
 ## 🗂️ Estrutura (resumo) 🗂️
 
@@ -57,7 +57,7 @@ Mission-Control/
   src/
     OrderApi/
     BillingWorker/
-      Data/BillingDbContext.cs      # tabela ProcessedOrders (idempotência)
+      Data/BillingDbContext.cs      # tabela charges (uma linha por pedido)
     NotifierWorker/
     AdminApi/                       # /health, /queues, /dlq/replay
     Shared.Contracts/               # eventos: OrderCreated, BillingCompleted
@@ -75,7 +75,7 @@ Mission-Control/
 ```powershell
 cd C:\...\Mission-Control
 docker compose up -d
-# RabbitMQ UI: http://localhost:15672  (guest/guest)
+# RabbitMQ UI: http://localhost:15672  (mission/mission)
 # Jaeger UI:   http://localhost:16686
 ```
 
@@ -100,7 +100,7 @@ app.UseCors("dev");
 
 > Workers não precisam de CORS.
 
-## ▶️ Executar serviços (.NET) — 4 terminais ▶️
+## ▶️ Executar serviços (.NET) — 5 terminais ▶️
 
 > Ajuste o caminho base se necessário. Rode cada bloco em um **PowerShell** separado.
 
@@ -109,7 +109,6 @@ app.UseCors("dev");
 cd C:\...\Mission-Control
 $env:ASPNETCORE_URLS="http://localhost:5000"
 $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-$env:RABBITMQ__HOST="localhost"
 dotnet run --project .\src\OrderApi\OrderApi.csproj
 ```
 
@@ -117,7 +116,6 @@ dotnet run --project .\src\OrderApi\OrderApi.csproj
 ```powershell
 cd C:\...\Mission-Control
 $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-$env:RABBITMQ__HOST="localhost"
 dotnet run --project .\src\BillingWorker\BillingWorker.csproj
 ```
 
@@ -125,19 +123,22 @@ dotnet run --project .\src\BillingWorker\BillingWorker.csproj
 ```powershell
 cd C:\...\Mission-Control
 $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-$env:RABBITMQ__HOST="localhost"
 dotnet run --project .\src\NotifierWorker\NotifierWorker.csproj
 ```
 
-**(D) AdminApi – porta 5080**
+**(D) PaymentSimulator – porta 5030**
+```powershell
+cd C:\...\Mission-Control
+dotnet run --project .\src\PaymentSimulator\PaymentSimulator.csproj
+```
+
+**(E) AdminApi – porta 5080**
 ```powershell
 cd C:\...\Mission-Control
 $env:ASPNETCORE_URLS="http://localhost:5080"
 $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-$env:RABBITMQ__HOST="localhost"
-$env:RABBITMQ__USERNAME="guest"
-$env:RABBITMQ__PASSWORD="guest"
-$env:RABBITMQ__MANAGEMENT="http://localhost:15672"
+$env:RABBITMQ__USERNAME="mission"
+$env:RABBITMQ__PASSWORD="mission"
 dotnet run --project .\src\AdminApi\AdminApi.csproj
 ```
 
@@ -219,7 +220,7 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
 - **`npm i` ENOENT** → rode dentro de `front\` (onde existe `package.json`).
 - **CORS bloqueando fetch** → confirme `app.UseCors("dev")` nas APIs e origem `http://localhost:5173`.
 - **RabbitMQ indisponível** → `docker compose up -d` e aguarde uns 15s.
-- **/queues 401** na AdminApi → confira `RABBITMQ__USERNAME/PASSWORD` (guest/guest).
+- **/queues 401** na AdminApi → confira `RABBITMQ__USERNAME/PASSWORD` (mission/mission).
 - **Jaeger vazio** → confira `OTEL_EXPORTER_OTLP_ENDPOINT` em **todas** as apps.
 - **Portas ocupadas** → altere `ASPNETCORE_URLS` ou encerre processos que usam 5000/5080.
 

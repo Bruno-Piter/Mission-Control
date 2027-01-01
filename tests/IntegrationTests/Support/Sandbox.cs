@@ -1,0 +1,161 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using BillingWorker;
+using MassTransit;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using PaymentSimulator;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
+
+namespace IntegrationTests.Support;
+
+/// <summary>
+/// One test's slice of a real broker and a real database: a virtual host, a database per service,
+/// and the services themselves, running in this process on free ports. The default addresses are
+/// the ones docker compose publishes.
+/// </summary>
+public sealed class Sandbox : IAsyncDisposable
+{
+    static readonly Uri Broker = new(Environment.GetEnvironmentVariable("TEST_RABBITMQ") ?? "amqp://mission:mission@127.0.0.1:5672");
+    static readonly Uri Management = new(Environment.GetEnvironmentVariable("TEST_RABBITMQ_MANAGEMENT") ?? "http://127.0.0.1:15672");
+    static readonly NpgsqlConnectionStringBuilder Database = new(
+        Environment.GetEnvironmentVariable("TEST_POSTGRES") ?? "Host=127.0.0.1;Username=mission;Password=mission");
+
+    static readonly string[] Login = Broker.UserInfo.Split(':');
+    static readonly HttpClient Admin = new()
+    {
+        BaseAddress = Management,
+        DefaultRequestHeaders = { Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(Broker.UserInfo))) }
+    };
+
+    readonly string _name = $"test-{Guid.NewGuid():N}"[..13];
+    readonly List<WebApplication> _services = [];
+    readonly List<Wire> _wires = [];
+    readonly IBusControl _bus;
+    WebApplication _provider = null!;
+
+    Sandbox() => _bus = Bus.Factory.CreateUsingRabbitMq(rabbit =>
+        rabbit.Host(Broker.Host, (ushort)Broker.Port, _name, host =>
+        {
+            host.Username(Login[0]);
+            host.Password(Login[1]);
+        }));
+
+    public static async Task<Sandbox> Create(bool providerIgnoresKeys = false)
+    {
+        var sandbox = new Sandbox();
+        using var created = await Admin.PutAsJsonAsync($"api/vhosts/{sandbox._name}", new { });
+        created.EnsureSuccessStatusCode();
+
+        sandbox._provider = await sandbox.Start(SimulatorHost.Build, new() { ["IgnoreKeys"] = providerIgnoresKeys.ToString() });
+        await sandbox._bus.StartAsync();
+        return sandbox;
+    }
+
+    public Switchboard Provider => _provider.Services.GetRequiredService<Switchboard>();
+
+    public LedgerTotals Ledger => _provider.Services.GetRequiredService<Ledger>().Totals();
+
+    public Task<WebApplication> StartBilling(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
+        Start(BillingHost.Build, Settings("billing", broker, database), configure);
+
+    /// <summary>A connection that can be cut while a service is using it.</summary>
+    public Wire WireToBroker() => Keep(new Wire(Broker.Host, Broker.Port));
+
+    public Wire WireToDatabase() => Keep(new Wire(Database.Host!, Database.Port));
+
+    public Task Publish(object message) => _bus.Publish(message);
+
+    /// <summary>Subscribes the way any other service would and remembers what arrives.</summary>
+    public async Task<Subscription<T>> Subscribe<T>() where T : class
+    {
+        var subscription = new Subscription<T>();
+        await _bus.ConnectReceiveEndpoint(new TemporaryEndpointDefinition(), null, queue => queue.Handler<T>(subscription.Add)).Ready;
+        return subscription;
+    }
+
+    /// <summary>Messages ready in a queue, or null when nobody has declared it.</summary>
+    public async Task<uint?> Depth(string queue)
+    {
+        await using var connection = await new ConnectionFactory { Uri = new Uri(Broker, _name) }.CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        try
+        {
+            return (await channel.QueueDeclarePassiveAsync(queue)).MessageCount;
+        }
+        catch (OperationInterruptedException)
+        {
+            return null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Task.WhenAll(_services.Select(async service =>
+        {
+            await service.StopAsync();
+            await service.DisposeAsync();
+        }));
+        await _bus.StopAsync();
+        foreach (var wire in _wires)
+            await wire.DisposeAsync();
+
+        using var deleted = await Admin.DeleteAsync($"api/vhosts/{_name}");
+        await using var server = new NpgsqlConnection(ConnectionString("postgres", null));
+        await server.OpenAsync();
+        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_name}-billing\" WITH (FORCE)", server);
+        await drop.ExecuteNonQueryAsync();
+    }
+
+    async Task<WebApplication> Start(
+        Func<string[], Action<WebApplicationBuilder>?, WebApplication> build,
+        Dictionary<string, string?> settings,
+        Action<WebApplicationBuilder>? configure = null)
+    {
+        var service = build([], builder =>
+        {
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Logging.ClearProviders();
+            builder.Configuration.AddInMemoryCollection(settings);
+            // An event published before the queue exists would go nowhere.
+            builder.Services.Configure<MassTransitHostOptions>(host => host.WaitUntilStarted = true);
+            configure?.Invoke(builder);
+        });
+        _services.Add(service);
+        await service.StartAsync();
+        return service;
+    }
+
+    Dictionary<string, string?> Settings(string service, Wire? broker, Wire? database) => new()
+    {
+        ["RabbitMQ:Host"] = broker is null ? Broker.Host : Wire.Host,
+        ["RabbitMQ:Port"] = $"{broker?.Port ?? Broker.Port}",
+        ["RabbitMQ:VirtualHost"] = _name,
+        ["RabbitMQ:Username"] = Login[0],
+        ["RabbitMQ:Password"] = Login[1],
+        ["RabbitMQ:Management"] = Management.ToString(),
+        ["ConnectionStrings:Postgres"] = ConnectionString($"{_name}-{service}", database),
+        ["PaymentProvider:Url"] = _provider.Urls.First(),
+        ["Retry:Every"] = "00:00:00.200",
+        ["Retry:For"] = "00:01:00"
+    };
+
+    static string ConnectionString(string name, Wire? through) => new NpgsqlConnectionStringBuilder(Database.ConnectionString)
+    {
+        Database = name,
+        Host = through is null ? Database.Host : Wire.Host,
+        Port = through?.Port ?? Database.Port
+    }.ConnectionString;
+
+    Wire Keep(Wire wire)
+    {
+        _wires.Add(wire);
+        return wire;
+    }
+}

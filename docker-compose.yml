@@ -1,18 +1,25 @@
-version: "3.9"
 services:
   rabbitmq:
-    image: rabbitmq:3-management
+    image: rabbitmq:4.4.2-management
     ports:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: mission
+      RABBITMQ_DEFAULT_PASS: mission
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  postgres:
+    image: postgres:18.7
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: mission
+      POSTGRES_PASSWORD: mission
 
   jaeger:
     image: jaegertracing/jaeger:2.23.0

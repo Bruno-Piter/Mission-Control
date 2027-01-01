@@ -1,9 +1,11 @@
 namespace Shared.Contracts;
 
 public record BillingCompleted(
-    string OrderId,
+    Guid OrderId,
     string CustomerId,
     decimal Amount,
-    DateTimeOffset BilledAtUtc,
-    string CorrelationId
-);
+    string ProviderReference,
+    DateTimeOffset BilledAtUtc)
+{
+    public Guid CorrelationId => OrderId;
+}

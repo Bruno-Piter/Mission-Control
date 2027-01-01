@@ -5,11 +5,7 @@ using ServiceDefaults;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddTelemetry("notifier-worker");
-builder.AddMessaging(
-    bus => bus.AddConsumer<BillingCompletedConsumer>(),
-    (context, rabbit) => rabbit.ReceiveEndpoint("notifier-billingcompleted", queue =>
-        queue.ConfigureConsumer<BillingCompletedConsumer>(context)));
-builder.Services.AddHealthChecks();
+builder.AddMessaging("notifier-billingcompleted", bus => bus.AddConsumer<BillingCompletedConsumer>());
 
 var app = builder.Build();
 

@@ -1,3 +1,3 @@
 namespace OrderApi;
 
-public record OrderRequest(string? OrderId, string CustomerId, decimal Amount);
+public record OrderRequest(Guid? OrderId, string? CustomerId, decimal Amount, string? PaymentMethod);

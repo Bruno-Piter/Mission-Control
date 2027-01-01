@@ -14,10 +14,15 @@ csharp_style_namespace_declarations = file_scoped:warning
 dotnet_sort_system_directives_first = true
 dotnet_style_require_accessibility_modifiers = omit_if_default:suggestion
 
+# Written by dotnet ef.
+[src/**/Migrations/**.cs]
+generated_code = true
+
 # MassTransit puts the namespace in the message URN, so renaming it would change the wire format.
 [src/Shared.Contracts/**.cs]
 dotnet_diagnostic.CA1716.severity = none
 
-# Test names are sentences.
+# Test names are sentences, and every wait has its own deadline.
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.xUnit1051.severity = none

@@ -8,7 +8,7 @@ public class BillingCompletedConsumer : IConsumer<BillingCompleted>
     public Task Consume(ConsumeContext<BillingCompleted> context)
     {
         var m = context.Message;
-        Console.WriteLine($"[notifier] Billing completed for Order={m.OrderId} Amount={m.Amount} Corr={m.CorrelationId}");
+        Console.WriteLine($"[notifier] Billing completed for Order={m.OrderId} Amount={m.Amount}");
         return Task.CompletedTask;
     }
 }
