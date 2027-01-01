@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using OrderApi;
 using PaymentSimulator;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
@@ -37,6 +38,7 @@ public sealed class Sandbox : IAsyncDisposable
     readonly string _name = $"test-{Guid.NewGuid():N}"[..13];
     readonly List<WebApplication> _services = [];
     readonly List<Wire> _wires = [];
+    readonly HashSet<string> _databases = [];
     readonly IBusControl _bus;
     WebApplication _provider = null!;
 
@@ -61,6 +63,9 @@ public sealed class Sandbox : IAsyncDisposable
     public Switchboard Provider => _provider.Services.GetRequiredService<Switchboard>();
 
     public LedgerTotals Ledger => _provider.Services.GetRequiredService<Ledger>().Totals();
+
+    public Task<WebApplication> StartOrders(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
+        Start(OrdersHost.Build, Settings("orders", broker, database), configure);
 
     public Task<WebApplication> StartBilling(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
         Start(BillingHost.Build, Settings("billing", broker, database), configure);
@@ -109,8 +114,11 @@ public sealed class Sandbox : IAsyncDisposable
         using var deleted = await Admin.DeleteAsync($"api/vhosts/{_name}");
         await using var server = new NpgsqlConnection(ConnectionString("postgres", null));
         await server.OpenAsync();
-        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_name}-billing\" WITH (FORCE)", server);
-        await drop.ExecuteNonQueryAsync();
+        foreach (var database in _databases)
+        {
+            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", server);
+            await drop.ExecuteNonQueryAsync();
+        }
     }
 
     async Task<WebApplication> Start(
@@ -132,19 +140,24 @@ public sealed class Sandbox : IAsyncDisposable
         return service;
     }
 
-    Dictionary<string, string?> Settings(string service, Wire? broker, Wire? database) => new()
+    Dictionary<string, string?> Settings(string service, Wire? broker, Wire? database)
     {
-        ["RabbitMQ:Host"] = broker is null ? Broker.Host : Wire.Host,
-        ["RabbitMQ:Port"] = $"{broker?.Port ?? Broker.Port}",
-        ["RabbitMQ:VirtualHost"] = _name,
-        ["RabbitMQ:Username"] = Login[0],
-        ["RabbitMQ:Password"] = Login[1],
-        ["RabbitMQ:Management"] = Management.ToString(),
-        ["ConnectionStrings:Postgres"] = ConnectionString($"{_name}-{service}", database),
-        ["PaymentProvider:Url"] = _provider.Urls.First(),
-        ["Retry:Every"] = "00:00:00.200",
-        ["Retry:For"] = "00:01:00"
-    };
+        var name = $"{_name}-{service}";
+        _databases.Add(name);
+        return new Dictionary<string, string?>
+        {
+            ["RabbitMQ:Host"] = broker is null ? Broker.Host : Wire.Host,
+            ["RabbitMQ:Port"] = $"{broker?.Port ?? Broker.Port}",
+            ["RabbitMQ:VirtualHost"] = _name,
+            ["RabbitMQ:Username"] = Login[0],
+            ["RabbitMQ:Password"] = Login[1],
+            ["RabbitMQ:Management"] = Management.ToString(),
+            ["ConnectionStrings:Postgres"] = ConnectionString(name, database),
+            ["PaymentProvider:Url"] = _provider.Urls.First(),
+            ["Retry:Every"] = "00:00:00.200",
+            ["Retry:For"] = "00:01:00"
+        };
+    }
 
     static string ConnectionString(string name, Wire? through) => new NpgsqlConnectionStringBuilder(Database.ConnectionString)
     {

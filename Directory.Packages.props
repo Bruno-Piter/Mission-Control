@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The last release under Apache-2.0. Version 9 needs a licence. -->
+    <PackageVersion Include="MassTransit.EntityFrameworkCore" Version="8.5.13" />
     <PackageVersion Include="MassTransit.RabbitMQ" Version="8.5.13" />
   </ItemGroup>
   <ItemGroup>

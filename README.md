@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/3a3cd84f-b4eb-4803-97ce-4177268a2228
 flowchart LR
   subgraph UI["Front - Mission Control (Vite/React)"]
     A1[HealthStatus] -->|"GET /health, GET /queues"| AdminApi
-    A2[OrderForm] -->|"POST /orders"| OrderApi
+    A2[OrderForm] -->|"PUT /orders/{id}"| OrderApi
     A3[DLQManager] -->|"POST /dlq/replay"| AdminApi
     A4[QueueMonitor] -->|"GET /queues"| AdminApi
   end
@@ -158,27 +158,19 @@ No painel **Configurações**:
 
 ### 1) Fluxo (publish → consume → publish → consume)
 1. No front, **Criar Novo Pedido** (ex.: amount `123.45`).
-2. `OrderApi` publica **OrderCreated** → `BillingWorker` consome, registra em `ProcessedOrders` e publica **BillingCompleted** → `NotifierWorker` consome e loga.
+2. `OrderApi` publica **OrderCreated** → `BillingWorker` consome, registra em `charges` e publica **BillingCompleted** → `NotifierWorker` consome e loga.
 3. Em `http://localhost:16686`, veja o trace (`order-api` → `billing-worker` → `notifier-worker`).
 
-### 2) Idempotência (reenvio do mesmo `OrderId`)
-Envie duas vezes o **mesmo** `orderId`:
+### 2) Repetir o mesmo pedido
+Quem chama escolhe o id. Repetir o envio devolve o mesmo pedido; o mesmo id com outro valor recebe 409.
 ```powershell
-Invoke-RestMethod -Method POST -Uri http://localhost:5000/orders `
-  -Body (@{ orderId="A-1001"; customerId="CUST-001"; amount=123.45 } | ConvertTo-Json) `
-  -ContentType "application/json"
-
-Invoke-RestMethod -Method POST -Uri http://localhost:5000/orders `
-  -Body (@{ orderId="A-1001"; customerId="CUST-001"; amount=123.45 } | ConvertTo-Json) `
-  -ContentType "application/json"
+$id = [guid]::NewGuid()
+$pedido = @{ customerId="CUST-001"; amount=123.45; paymentMethod="card" } | ConvertTo-Json
+1..2 | ForEach-Object { Invoke-RestMethod -Method PUT -Uri http://localhost:5000/orders/$id -Body $pedido -ContentType "application/json" }
+Invoke-RestMethod http://localhost:5000/orders/$id
 ```
-O `BillingWorker` deve logar **“Skipping duplicate OrderId=A-1001”**. A segunda mensagem **não** replica efeitos.
 
 ### 3) DLQ + Replay (simulação de falha)
-**No `BillingWorker`** (em `cfg.ReceiveEndpoint`), habilite retry:
-```csharp
-e.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(5)));
-```
 **No `OrderCreatedConsumer.Consume`**, simule falha quando `amount == 13.37`:
 ```csharp
 if (msg.Amount == 13.37m)
@@ -195,11 +187,9 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
 ## 🔌 Endpoints úteis
 
 - **OrderApi**
-  - `GET /` → `{ "status": "ok" }`
-  - `POST /orders`
-    ```json
-    { "orderId": "opcional", "customerId": "opcional", "amount": 99.99 }
-    ```
+  - `PUT /orders/{id}` → `{ "customerId": "ana", "amount": 99.99, "paymentMethod": "card" }`
+  - `GET /orders/{id}` → pedido, situação e etapas
+  - `GET /orders/summary` → totais e eventos aguardando envio
 
 - **AdminApi**
   - `GET /health` → status da AdminApi

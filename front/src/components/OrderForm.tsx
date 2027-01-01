@@ -20,12 +20,13 @@ export const OrderForm = ({ apiUrl }: OrderFormProps) => {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${apiUrl}/orders`, {
-        method: "POST",
+      const response = await fetch(`${apiUrl}/orders/${crypto.randomUUID()}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerId: customerId || undefined,
+          customerId,
           amount: parseFloat(amount),
+          paymentMethod: "card",
         }),
       });
 
@@ -33,7 +34,7 @@ export const OrderForm = ({ apiUrl }: OrderFormProps) => {
 
       const data = await response.json();
       toast.success("Pedido criado com sucesso!", {
-        description: `Order ID: ${data.orderId}`,
+        description: `Order ID: ${data.id}`,
       });
 
       setCustomerId("");
