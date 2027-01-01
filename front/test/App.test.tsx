@@ -98,7 +98,7 @@ test.each(["down", "stuck"] as const)("when the console is %s, nobody can act on
   console[problem] = true;
   await seconds(8);
 
-  expect(headline()).toHaveTextContent("Sem contato com o console desde 04/01 14:05:23.");
+  expect(headline()).toHaveTextContent("Sem resposta da admin-api desde 04/01 14:05:23.");
   expect(screen.getByText("dados de 04/01 14:05:23")).toBeVisible();
   expect(["Reenviar 1 para testar", "Reenviar 12 mensagens", "Descartar"].map(isOff)).toEqual([true, true, true]);
   await user.click(button("Reenviar 1 para testar"));

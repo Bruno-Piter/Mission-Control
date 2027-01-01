@@ -38,8 +38,10 @@ describe("the sentence at the top", () => {
   });
 
   test("gives the command that brings back what is down", () => {
-    expect(say({ kind: "serviceDown", subject: "billing-worker" }).command).toBe("docker compose up -d billing-worker");
-    expect(say({ kind: "brokerDown", subject: "rabbitmq" }).command).toBe("docker compose up -d rabbitmq");
+    expect(say({ kind: "serviceDown", subject: "billing-worker" }).command).toBe(
+      "docker compose restart billing-worker",
+    );
+    expect(say({ kind: "brokerDown", subject: "rabbitmq" }).command).toBe("docker compose restart rabbitmq");
     expect(say({ kind: "waiting", subject: "billing-worker" }).command).toBeUndefined();
   });
 
@@ -104,7 +106,16 @@ test.each<[Partial<Status>, string]>([
 test("old data is never shown as if all was well, and has a date because it can be from another day", () => {
   expect(situation(calmStatus, true)).toMatchObject({
     lamp: "lost",
-    sentence: "Sem contato com o console desde 04/01 14:05:23.",
+    sentence: "Sem resposta da admin-api desde 04/01 14:05:23.",
+    command: "docker compose restart admin-api",
     title: "Sem dados",
+  });
+});
+
+test("an admin-api that never answered has a name and a command too", () => {
+  expect(situation(undefined, true)).toMatchObject({
+    lamp: "lost",
+    sentence: "A admin-api ainda não respondeu.",
+    command: "docker compose restart admin-api",
   });
 });

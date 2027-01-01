@@ -12,10 +12,10 @@ test("the page finds the console again after it was away", async ({ console }) =
   await console.open();
 
   run("docker compose stop admin-api");
-  await expect(console.headline).toHaveText(/^Sem contato com o console desde/);
+  await expect(console.headline).toHaveText(/^Sem resposta da admin-api desde/);
   await console.expectAccessible();
 
-  run("docker compose start admin-api");
+  run(await console.command());
   await expect(console.headline).toHaveText("Nada a fazer.");
 });
 

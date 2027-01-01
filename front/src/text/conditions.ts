@@ -63,7 +63,7 @@ export function explain(condition: Condition, status: Status): Words {
       return {
         sentence: "O PostgreSQL não responde.",
         detail: refused ? `nenhum pedido novo é aceito; ${unread}` : unread,
-        command: start("postgres"),
+        command: restart("postgres"),
       };
     }
 
@@ -77,14 +77,14 @@ export function explain(condition: Condition, status: Status): Words {
             : amount > 0
               ? `pedidos continuam entrando: ${count(amount, "evento guardado", "eventos guardados")} no banco`
               : "pedidos continuam entrando e ficam guardados no banco",
-        command: start("rabbitmq"),
+        command: restart("rabbitmq"),
       };
 
     case "ordersRefused":
       return {
         sentence: `A ${subject} não está aceitando pedidos.`,
         detail: "ela responde, mas não alcança o banco dela",
-        command: start("postgres"),
+        command: restart("postgres"),
       };
 
     case "serviceDown":
@@ -92,7 +92,7 @@ export function explain(condition: Condition, status: Status): Words {
         sentence: `${subject} está fora do ar.`,
         detail:
           subject === "order-api" ? "nenhum pedido novo é aceito" : amount > 0 ? messagesWaiting(amount) : undefined,
-        command: start(subject),
+        command: restart(subject),
       };
 
     case "failures": {
@@ -198,7 +198,8 @@ function resending(status: Status, amount: number): Words {
     : { sentence: `${count(amount, "mensagem devolvida", "mensagens devolvidas")} à fila, sem resultado ainda.` };
 }
 
-const start = (service: string) => `docker compose up -d ${service}`;
+/** Also for a process that hangs, which `up -d` would leave as it is. */
+export const restart = (service: string) => `docker compose restart ${service}`;
 
 const messagesWaiting = (amount: number) => `${count(amount, "mensagem espera", "mensagens esperam")} na fila`;
 
