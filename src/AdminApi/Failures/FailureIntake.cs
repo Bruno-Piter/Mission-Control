@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AdminApi.Broker;
 using AdminApi.Data;
 using RabbitMQ.Client;
@@ -15,23 +16,21 @@ public sealed partial class FailureIntake(
     static readonly TimeSpan LookForQueuesEvery = TimeSpan.FromSeconds(1);
     static readonly TimeSpan WaitForDatabase = TimeSpan.FromSeconds(5);
 
+    string? _complaint;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(LookForQueuesEvery);
-        string? reason = null;
         do
         {
             try
             {
                 await using var connection = await broker.Connect("failure-intake", stoppingToken);
-                reason = null;
                 await ReadWhileOpen(connection, timer, stoppingToken);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                // Said once, and not at every attempt of a long outage.
-                if (exception.Message != reason)
-                    NotReading(reason = exception.Message);
+                Complain(exception.Message);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -41,21 +40,40 @@ public sealed partial class FailureIntake(
     {
         await using var channel = await connection.CreateChannelAsync(cancellationToken: stop);
         await channel.BasicQosAsync(0, prefetchCount: 20, global: false, stop);
-        var reading = new HashSet<string>();
+        var reading = new ConcurrentDictionary<string, bool>();
 
         do
         {
-            foreach (var queue in await management.FailureQueues(stop))
+            try
             {
-                if (!reading.Add(queue))
-                    continue;
+                foreach (var queue in await management.FailureQueues(stop))
+                {
+                    if (!reading.TryAdd(queue, true))
+                        continue;
 
-                var consumer = new AsyncEventingBasicConsumer(channel);
-                consumer.ReceivedAsync += (_, delivery) => Keep(channel, queue, delivery, stop);
-                await channel.BasicConsumeAsync(queue, autoAck: false, consumer, stop);
+                    var consumer = new AsyncEventingBasicConsumer(channel);
+                    consumer.ReceivedAsync += (_, delivery) => Keep(channel, queue, delivery, stop);
+                    // A queue that was deleted takes its reader with it, and the next failure creates it again.
+                    consumer.UnregisteredAsync += (_, _) => Task.FromResult(reading.TryRemove(queue, out var _));
+                    await channel.BasicConsumeAsync(queue, autoAck: false, consumer, stop);
+                }
+
+                _complaint = null;
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !stop.IsCancellationRequested)
+            {
+                // Without the list no new queue is found. The ones already being read do not depend on it.
+                Complain(exception.Message);
             }
         }
         while (channel.IsOpen && await timer.WaitForNextTickAsync(stop));
+    }
+
+    /// <summary>Logged once per outage, however many attempts it takes.</summary>
+    void Complain(string reason)
+    {
+        if (reason != _complaint)
+            NotReading(_complaint = reason);
     }
 
     async Task Keep(IChannel channel, string queue, BasicDeliverEventArgs delivery, CancellationToken stop)

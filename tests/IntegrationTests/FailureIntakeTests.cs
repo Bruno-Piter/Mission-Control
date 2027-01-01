@@ -90,6 +90,40 @@ public sealed class FailureIntakeTests
     }
 
     [Fact]
+    public async Task An_error_queue_that_was_deleted_is_read_again_when_the_next_failure_creates_it()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+        await sandbox.Publish(AnOrder());
+        await console.OnlyGroup(open: 1);
+
+        await sandbox.Delete(ErrorQueue);
+        await sandbox.Publish(AnOrder());
+
+        await console.OnlyGroup(open: 2);
+    }
+
+    [Fact]
+    public async Task Without_the_list_of_queues_the_known_ones_are_still_read()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var wire = sandbox.WireToManagement();
+        var console = await sandbox.StartConsole(management: wire);
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+        await sandbox.Publish(AnOrder());
+        await console.OnlyGroup(open: 1);
+
+        wire.Cut();
+        await Eventually.Is(() => sandbox.Log.Has("Not reading failures"), () => "the console to miss the list");
+        await sandbox.Publish(AnOrder());
+
+        await console.OnlyGroup(open: 2);
+    }
+
+    [Fact]
     public async Task The_same_copy_delivered_twice_is_one_failure()
     {
         await using var sandbox = await Sandbox.Create();
