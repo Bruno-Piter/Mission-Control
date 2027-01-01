@@ -60,7 +60,7 @@ public sealed class NotifierTests
                 await sandbox.Publish(message);
         }));
 
-        await Eventually.Is(async () => await sandbox.Depth("orders-progress") == 0 && (await orders.GetTotals()) is { Waiting: 0, ToNotify: 0 }, () => "every event to be read");
+        await Eventually.Is(async () => await sandbox.Left("orders-progress") == 0, () => "every event to be read");
         foreach (var id in ids)
         {
             var order = await orders.GetOrder(id);

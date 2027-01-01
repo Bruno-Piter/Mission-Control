@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using AdminApi;
 using BillingWorker;
 using MassTransit;
@@ -140,6 +141,16 @@ public sealed class Sandbox : IAsyncDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>Messages without an ack, the ones already delivered included.</summary>
+    public async Task<int> Left(params string[] queues)
+    {
+        // Asked this way, without the statistics, the broker gets the numbers from each queue.
+        var all = await Admin.GetFromJsonAsync<JsonElement>($"api/queues/{_name}?disable_stats=true&enable_queue_totals=true");
+        return all.EnumerateArray()
+            .Where(one => queues.Contains(one.GetProperty("name").GetString()))
+            .Sum(one => one.GetProperty("messages_ready").GetInt32() + one.GetProperty("messages_unacknowledged").GetInt32());
     }
 
     /// <summary>Takes the next message out of a queue, as it is on the wire.</summary>

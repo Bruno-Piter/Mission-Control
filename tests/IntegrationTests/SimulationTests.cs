@@ -28,7 +28,7 @@ public sealed class SimulationTests
         var (scenario, ledger) = await console.Read<SimulationState>("api/simulation");
         Assert.Equal("lostAnswer", scenario);
         Assert.Equal((11, 0), (ledger.Charged, ledger.DoubleCharges));
-        Assert.True(ledger.Calls > 12, "every order needed a second call");
+        Assert.Equal(24, ledger.Calls);
         Assert.Empty(await console.GetGroups());
     }
 

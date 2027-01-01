@@ -131,13 +131,19 @@ public sealed class GroupResendTests
         const int count = 20;
         await using var sandbox = await Sandbox.Create();
         var billing = await sandbox.StartBilling();
-        var console = await sandbox.StartConsole();
-        await sandbox.StartConsole();
+        var stall = new StallsWhileResending(after: 0);
+        var console = await sandbox.StartConsole(builder => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(stall)));
         var group = await AGroupOf(count, sandbox, console);
         await billing.StopAsync();
 
-        Assert.Equal(count, (await console.Finished(await console.Resend(group).Accepted())).Sent);
+        // The first one holds a message while the second one sends all the others.
+        var resend = await console.Resend(group).Accepted();
+        await stall.Reached;
+        await sandbox.StartConsole();
+        await Eventually.Is(async () => (await console.GetResend(resend)).Sent == count - 1, () => "the second console to send the rest");
+        stall.Release();
 
+        Assert.Equal(count, (await console.Finished(resend)).Sent);
         Assert.Equal((uint)count, await sandbox.Depth(Queue));
     }
 

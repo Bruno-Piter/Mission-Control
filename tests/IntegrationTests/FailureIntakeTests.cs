@@ -29,7 +29,7 @@ public sealed class FailureIntakeTests
         await Eventually.Is(async () => await console.GetGroups() is [{ Open: 3 }], () => "one group with three failures");
         var group = Assert.Single(await console.GetGroups());
         Assert.Equal((Queue, "UnexpectedProviderAnswerException", 360m), (group.Queue, group.ErrorType, group.Amount));
-        Assert.Equal(0u, await sandbox.Depth(ErrorQueue));
+        await Eventually.Is(async () => await sandbox.Left(ErrorQueue) == 0, () => "an empty error queue");
 
         var messages = await console.GetMessages(group);
         Assert.Equal(ids.Order(), messages.Select(m => m.OrderId!.Value).Order());
@@ -85,8 +85,8 @@ public sealed class FailureIntakeTests
         await Eventually.Is(() => sandbox.Log.Has("could not be stored and goes back"), () => "the console to give the failure back");
         wire.Restore();
 
-        await Eventually.Is(async () => await sandbox.Scalar<long>("console", "SELECT count(*) FROM failures") == 1, () => "the failure to be stored");
-        Assert.Equal(0u, await sandbox.Depth(ErrorQueue));
+        await Eventually.Is(async () => await sandbox.Left(ErrorQueue) == 0, () => "an empty error queue");
+        Assert.Equal(1, await sandbox.Scalar<long>("console", "SELECT count(*) FROM failures"));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class FailureIntakeTests
         await sandbox.Send(Queue, body, new() { MessageId = "same" });
         await sandbox.Send(Queue, body, new() { MessageId = "other" });
 
-        await Eventually.Is(async () => await console.GetGroups() is [{ Open: 2 }] && await sandbox.Depth(ErrorQueue) == 0, () => "two failures");
+        await Eventually.Is(async () => await console.GetGroups() is [{ Open: 2 }] && await sandbox.Left(ErrorQueue) == 0, () => "two failures");
         Assert.All(await console.GetMessages((await console.GetGroups())[0]), message => Assert.Equal(1, message.TimesFailed));
     }
 

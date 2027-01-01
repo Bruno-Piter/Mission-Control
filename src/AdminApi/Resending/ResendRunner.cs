@@ -98,7 +98,7 @@ public sealed partial class ResendRunner(
 
     static BasicProperties PropertiesOf(Failure failure, int times)
     {
-        // Everything the message had, the trace included, except what describes the failure itself.
+        // The headers go back as text, the trace included, without the ones that describe the failure.
         var headers = JsonSerializer.Deserialize<Dictionary<string, string?>>(failure.Headers)!
             .Where(header => !header.Key.StartsWith("MT-Fault-", StringComparison.Ordinal)
                 && !header.Key.StartsWith("MT-Host-", StringComparison.Ordinal)
