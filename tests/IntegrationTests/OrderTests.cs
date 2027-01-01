@@ -1,6 +1,7 @@
 using System.Net;
 using IntegrationTests.Support;
 using MassTransit;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,20 +13,30 @@ namespace IntegrationTests;
 
 public sealed class OrderTests
 {
-    [Fact]
-    public async Task An_order_accepted_without_the_broker_is_announced_when_it_comes_back()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_order_accepted_without_the_broker_is_announced_when_it_comes_back(bool restarted)
     {
         await using var sandbox = await Sandbox.Create();
         var created = await sandbox.Subscribe<OrderCreated>();
         var wire = sandbox.WireToBroker();
         wire.Cut();
-        var orders = await sandbox.StartOrders(
+        Task<WebApplication> Start() => sandbox.StartOrders(
             builder => builder.Services.Configure<MassTransitHostOptions>(host => host.WaitUntilStarted = false), broker: wire);
+        var orders = await Start();
         var id = Guid.CreateVersion7();
 
         Assert.Equal(HttpStatusCode.Accepted, (await orders.PutOrder(id)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await orders.Get("health/ready")).StatusCode);
         Assert.Equal(1, (await orders.GetTotals()).EventsToSend);
+
+        // An event kept in memory would survive the outage, and not this.
+        if (restarted)
+        {
+            await orders.StopAsync();
+            orders = await Start();
+        }
 
         wire.Restore();
 
