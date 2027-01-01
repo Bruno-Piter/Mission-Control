@@ -67,6 +67,11 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
         SELECT id, {at}, 'Done', {timesResent} FROM closed
         """, cancel);
 
+    /// <summary>Each resend ends when none of its own messages are left to send.</summary>
+    public Task FinishResends(DateTimeOffset at, CancellationToken cancel) => Resends
+        .Where(r => r.FinishedAt == null && r.Items.All(i => i.State != ResendItemState.Pending))
+        .ExecuteUpdateAsync(set => set.SetProperty(r => r.FinishedAt, at), cancel);
+
     /// <summary>Written when it starts, when it gets worse and when it ends.</summary>
     public Task Keep(Occurrence occurrence, CancellationToken cancel) => Database.ExecuteSqlAsync(
         $"""

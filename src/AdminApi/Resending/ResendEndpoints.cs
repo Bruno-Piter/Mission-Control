@@ -64,12 +64,16 @@ public static class ResendEndpoints
             : Results.NotFound();
 
     /// <summary>Waits for the message on its way, if there is one. After the answer nothing else leaves.</summary>
-    static async Task<IResult> Stop(Guid id, ConsoleDbContext db, CancellationToken cancel)
+    static async Task<IResult> Stop(Guid id, ConsoleDbContext db, TimeProvider clock, CancellationToken cancel)
     {
         var left = await db.ResendItems
             .Where(i => i.ResendId == id && i.State == ResendItemState.Pending)
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.State, ResendItemState.Stopped), cancel);
-        return left > 0 ? Results.NoContent() : Conflict("There is nothing left to stop.");
+        if (left == 0)
+            return Conflict("There is nothing left to stop.");
+
+        await db.FinishResends(clock.GetUtcNow(), cancel);
+        return Results.NoContent();
     }
 
     public static IQueryable<ResendProgress> Progress(this IQueryable<Resend> resends) =>

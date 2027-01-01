@@ -57,9 +57,9 @@ public sealed partial class ResendRunner(
             .SingleOrDefaultAsync(cancel);
         if (item is null)
         {
-            await db.Resends
-                .Where(r => r.FinishedAt == null && r.Items.All(i => i.State != ResendItemState.Pending))
-                .ExecuteUpdateAsync(set => set.SetProperty(r => r.FinishedAt, clock.GetUtcNow()), cancel);
+            // Again here, because two consoles can take the last two messages of a resend at the same
+            // time, and then each of them still sees the other one pending.
+            await db.FinishResends(clock.GetUtcNow(), cancel);
             await transaction.CommitAsync(cancel);
             return false;
         }
@@ -72,6 +72,7 @@ public sealed partial class ResendRunner(
             item.TimesResent = failure!.TimesResent;
 
         await db.SaveChangesAsync(cancel);
+        await db.FinishResends(clock.GetUtcNow(), cancel);
         await transaction.CommitAsync(cancel);
         return true;
     }

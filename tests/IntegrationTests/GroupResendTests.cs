@@ -39,6 +39,33 @@ public sealed class GroupResendTests
     }
 
     [Fact]
+    public async Task One_message_neither_waits_behind_a_group_nor_stays_in_progress_with_it()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var billing = await sandbox.StartBilling();
+        var wire = sandbox.WireToBroker();
+        var stall = new StallsWhileResending(after: 2);
+        var console = await sandbox.StartConsole(
+            builder => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(stall)), broker: wire);
+        var group = await AGroupOf(3, sandbox, console);
+        await sandbox.Send(Queue, "not an order"u8.ToArray());
+        await Eventually.Is(async () => (await console.GetGroups()).Length == 2, () => "a second group");
+        var other = (await console.GetGroups()).Single(one => one.ErrorType != group.ErrorType);
+        await billing.StopAsync();
+
+        wire.Cut();
+        var three = await console.Resend(group).Accepted();
+        var one = await console.Resend(other).Accepted();
+        wire.Restore();
+        await stall.Reached;
+
+        Assert.Equal((1, true), await console.GetResend(one) is var quick ? (quick.Sent, quick.FinishedAt is not null) : default);
+        Assert.Equal((1, false), await console.GetResend(three) is var slow ? (slow.Sent, slow.FinishedAt is not null) : default);
+        stall.Release();
+        Assert.Equal(3, (await console.Finished(three)).Sent);
+    }
+
+    [Fact]
     public async Task A_resend_cut_in_half_by_a_restart_goes_on_and_nobody_pays_twice()
     {
         const int count = 6;
@@ -96,6 +123,7 @@ public sealed class GroupResendTests
         wire.Cut();
         var id = await console.Resend(group).Accepted();
         Assert.Equal(HttpStatusCode.NoContent, (await console.Post($"api/resends/{id}/stop")).StatusCode);
+        Assert.NotNull((await console.GetResend(id)).FinishedAt);
         wire.Restore();
 
         var resend = await console.Finished(id);
