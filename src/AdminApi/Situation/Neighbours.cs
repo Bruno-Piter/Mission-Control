@@ -10,7 +10,7 @@ public sealed class ServiceAddresses
     public const string Section = "Services";
 
     [Required]
-    public Uri OrderApi { get; set; } = new("http://127.0.0.1:5000");
+    public Uri OrderApi { get; set; } = new("http://127.0.0.1:8081");
 
     [Required]
     public Uri BillingWorker { get; set; } = new("http://127.0.0.1:5010");
