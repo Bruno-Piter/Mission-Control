@@ -17,3 +17,7 @@ dotnet_style_require_accessibility_modifiers = omit_if_default:suggestion
 # MassTransit puts the namespace in the message URN, so renaming it would change the wire format.
 [src/Shared.Contracts/**.cs]
 dotnet_diagnostic.CA1716.severity = none
+
+# Test names are sentences.
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
