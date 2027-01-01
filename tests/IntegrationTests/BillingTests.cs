@@ -90,25 +90,33 @@ public sealed class BillingTests
         Assert.Null(await sandbox.Depth(Failures));
     }
 
-    [Fact]
-    public async Task When_the_wait_runs_out_the_failure_says_what_it_was_waiting_for()
+    [Theory]
+    [InlineData("provider", "BillingWorker.ProviderUnavailableException")]
+    [InlineData("database", "ServiceDefaults.DatabaseUnavailableException")]
+    public async Task When_the_wait_runs_out_the_failure_says_what_it_was_waiting_for(string away, string error)
     {
         await using var sandbox = await Sandbox.Create();
-        await sandbox.StartBilling(builder =>
-        {
-            builder.Configuration["PaymentProvider:Url"] = Sandbox.Nowhere;
-            builder.Configuration["Retry:For"] = "00:00:00.400";
-            // Windows takes two seconds to say that nobody is listening on a port.
-            builder.Services.AddHttpClient(nameof(PaymentProvider), http => http.Timeout = TimeSpan.FromSeconds(10));
-        });
+        var wire = sandbox.WireToDatabase();
+        var billing = await sandbox.StartBilling(
+            builder =>
+            {
+                builder.Configuration["Retry:For"] = "00:00:00.400";
+                if (away is "provider")
+                    builder.Configuration["PaymentProvider:Url"] = Sandbox.Nowhere;
+            },
+            database: wire);
+        if (away is "database")
+            wire.Cut();
 
         await sandbox.Publish(AnOrder());
 
         await Eventually.Is(async () => await sandbox.Depth(Failures) == 1, () => "the message in the error queue");
         var headers = (await sandbox.Take(Failures))!.BasicProperties.Headers!;
         Assert.Equal(2, headers["MT-Fault-RetryCount"]);
-        // And not the SocketException at the bottom of it, which says nothing about billing.
-        Assert.Equal("BillingWorker.ProviderUnavailableException", Encoding.UTF8.GetString((byte[])headers["MT-Fault-ExceptionType"]!));
+        // The SocketException at the bottom of it says nothing about billing.
+        Assert.Equal(error, Encoding.UTF8.GetString((byte[])headers["MT-Fault-ExceptionType"]!));
+        // Whatever it waited for is still away, and no message is waiting any more.
+        Assert.Equal(("Healthy", null), await Messages(billing));
     }
 
     [Fact]

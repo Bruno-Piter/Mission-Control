@@ -12,14 +12,19 @@ public abstract class TransientException(string message, Exception? inner) : Exc
     public override Exception GetBaseException() => this;
 
     /// <summary>The part of a failure that is worth waiting for, or null when waiting will not help.</summary>
-    public static Exception? Find(Exception? exception)
+    public static TransientException? Find(Exception? exception)
     {
         for (var current = exception; current is not null; current = current.InnerException)
         {
-            if (current is TransientException or NpgsqlException { IsTransient: true })
-                return current;
+            if (current is TransientException transient)
+                return transient;
+            if (current is NpgsqlException { IsTransient: true })
+                return new DatabaseUnavailableException(current);
         }
 
         return null;
     }
 }
+
+public sealed class DatabaseUnavailableException(Exception inner)
+    : TransientException($"The database did not answer: {inner.Message}", inner);

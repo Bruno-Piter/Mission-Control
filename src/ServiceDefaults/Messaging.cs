@@ -72,10 +72,11 @@ public static class Messaging
         // Nobody subscribes to Fault<T> here. The broker would give it back, and the failed message
         // would never make it to the error queue.
         endpoint.PublishFaults = false;
+        endpoint.ConfigureReceive(receive => receive.UseFilter(new WaitIsOverFilter(context.GetRequiredService<WaitingStatus>())));
         endpoint.UseConsumeFilter(typeof(ResentFilter<>), context);
         endpoint.UseMessageRetry(policy =>
         {
-            policy.Handle<Exception>(exception => TransientException.Find(exception) is not null);
+            policy.Handle<TransientException>();
             policy.Interval((int)(retry.For / retry.Every), retry.Every);
         });
         endpoint.UseConsumeFilter(typeof(WaitingFilter<>), context);
