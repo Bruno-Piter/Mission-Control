@@ -43,6 +43,8 @@ public class FailedMessageTests
     [InlineData("not json")]
     [InlineData("""{"messageType": "text", "message": []}""")]
     [InlineData("""{"messageType": [1], "message": {"orderId": 7, "amount": {}}}""")]
+    [InlineData("""{"message": {"amount": "10000000000000000"}}""")]
+    [InlineData("""{"messageType": ["half of a surrogate \ud800"], "message": {"amount": "1"}}""")]
     public void Anything_else_is_still_a_failure(string body)
     {
         var failed = FailedMessage.Read("billing-ordercreated_error", new BasicProperties(), Encoding.UTF8.GetBytes(body), Now);
@@ -54,9 +56,31 @@ public class FailedMessageTests
     [Fact]
     public void A_header_with_a_nul_loses_the_nul_and_nothing_else()
     {
-        var failed = FailedMessage.Read("q_error", With(new() { ["note"] = "one\0two", ["count"] = 3L }), [], Now);
+        var failed = FailedMessage.Read("q_error", With(new() { ["no\0te"] = "one\0two", ["count"] = 3L }), [], Now);
 
         Assert.Equal("""{"note":"onetwo","count":"3"}""", failed.Headers);
+    }
+
+    [Fact]
+    public void Nothing_that_postgres_would_refuse_gets_through()
+    {
+        var properties = With(new() { ["MT-Fault-ExceptionType"] = $"Name.Space.{new string('x', 5000)}" });
+        (properties.MessageId, properties.CorrelationId, properties.ContentType) = ("a\0b", "c\0d", "e\0f");
+
+        var failed = FailedMessage.Read("q_error", properties, """{"messageType": ["urn:message:x\u0000y"]}"""u8.ToArray(), Now);
+
+        Assert.Equal(("ab", "cd", "ef", "xy"), (failed.MessageKey, failed.CorrelationId, failed.ContentType, failed.MessageType));
+        Assert.Equal(200, failed.ErrorType.Length);
+    }
+
+    [Fact]
+    public void A_long_name_is_never_cut_in_the_middle_of_a_character()
+    {
+        // The last one takes two chars.
+        var name = $"{new string('x', 199)}\ud83d\ude00";
+        var body = Encoding.UTF8.GetBytes($$"""{"messageType": ["urn:message:{{name}}y"]}""");
+
+        Assert.Equal(name, FailedMessage.Read("q_error", new BasicProperties(), body, Now).MessageType);
     }
 
     [Theory]

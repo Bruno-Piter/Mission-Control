@@ -53,13 +53,14 @@ public sealed class ResendTests
         sandbox.Provider.Scenario = Scenario.ContractChanged;
         await sandbox.Publish(AnOrder());
         var failure = await OnlyFailure(console);
+        var before = await console.GetFailure(failure.Id);
 
         await console.Resend(failure.Id).Accepted();
 
         await Eventually.Is(async () => (await console.GetFailure(failure.Id)).Events.Count == 3, () => "the second failure");
-        Assert.Equal(
-            [FailureEventKind.Failed, FailureEventKind.Resent, FailureEventKind.Failed],
-            (await console.GetFailure(failure.Id)).Events.Select(e => e.Kind));
+        var after = await console.GetFailure(failure.Id);
+        Assert.Equal([FailureEventKind.Failed, FailureEventKind.Resent, FailureEventKind.Failed], after.Events.Select(e => e.Kind));
+        Assert.NotEqual(before.Headers["MT-Fault-Timestamp"], after.Headers["MT-Fault-Timestamp"]);
         Assert.Equal((failure.Id, FailureStatus.Open, 2), await OnlyFailure(console) is var again ? (again.Id, again.Status, again.TimesFailed) : default);
     }
 

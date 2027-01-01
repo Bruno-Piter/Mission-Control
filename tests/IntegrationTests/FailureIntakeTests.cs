@@ -46,15 +46,27 @@ public sealed class FailureIntakeTests
         await using var sandbox = await Sandbox.Create();
         await sandbox.StartBilling();
         var console = await sandbox.StartConsole();
-        // Empty, not an envelope, not text, and an envelope of a type that no consumer knows.
-        byte[][] bodies = [[], "[]"u8.ToArray(), [0xff, 0x00, 0xfe], "{\"message\":\"\\u0000\"}"u8.ToArray()];
+        byte[][] bodies =
+        [
+            [],
+            [0xff, 0x00, 0xfe],
+            "[]"u8.ToArray(),
+            // Valid JSON, with what a PostgreSQL column does not take: a NUL, half of a surrogate pair, a number too large.
+            """{"messageType":["urn:message:\u0000"],"message":"\u0000"}"""u8.ToArray(),
+            """{"messageType":["urn:message:x"],"message":"\ud800"}"""u8.ToArray(),
+            """{"messageType":["urn:message:x"],"message":{"amount":"10000000000000000"}}"""u8.ToArray()
+        ];
 
         foreach (var body in bodies)
-            await sandbox.Send(Queue, body, new() { Headers = new Dictionary<string, object?> { ["note"] = "one\0two" } });
+            await sandbox.Send(Queue, body, new() { Headers = new Dictionary<string, object?> { ["no\0te"] = "one\0two" } });
         sandbox.Provider.Scenario = Scenario.ContractChanged;
-        await sandbox.Publish(new OrderCreated(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow));
+        await sandbox.Publish(AnOrder());
 
         await Eventually.Is(async () => (await console.GetGroups()).Sum(group => group.Open) == bodies.Length + 1, () => "every message in the console");
+        // These names are what the screen looks up to say what to do about each one.
+        Assert.Equal(
+            ["JsonException", "JsonReaderException", "UnexpectedProviderAnswerException", "UnknownMessageType"],
+            (await console.GetGroups()).Select(group => group.ErrorType).Order());
         foreach (var message in (await Task.WhenAll((await console.GetGroups()).Select(console.GetMessages))).SelectMany(page => page))
             Assert.Equal(FailureStatus.Open, (await console.GetFailure(message.Id)).Status);
     }
@@ -69,7 +81,7 @@ public sealed class FailureIntakeTests
         sandbox.Provider.Scenario = Scenario.ContractChanged;
 
         wire.Cut();
-        await sandbox.Publish(new OrderCreated(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow));
+        await sandbox.Publish(AnOrder());
         await Eventually.Is(() => sandbox.Log.Has("could not be stored and goes back"), () => "the console to give the failure back");
         wire.Restore();
 
@@ -106,4 +118,6 @@ public sealed class FailureIntakeTests
 
         Assert.Empty(await console.GetGroups());
     }
+
+    static OrderCreated AnOrder() => new(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow);
 }

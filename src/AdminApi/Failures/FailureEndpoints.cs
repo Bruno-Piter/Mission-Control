@@ -73,7 +73,7 @@ public static class FailureEndpoints
             var message = root.ValueKind is JsonValueKind.Object && root.TryGetProperty("message", out var inner) ? inner : root;
             return JsonSerializer.Serialize(message, Indented);
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             return Encoding.UTF8.GetString(body);
         }

@@ -41,7 +41,8 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
                 last_failed_at = excluded.last_failed_at,
                 error_type = excluded.error_type,
                 error_message = excluded.error_message,
-                stack_trace = excluded.stack_trace
+                stack_trace = excluded.stack_trace,
+                headers = excluded.headers
             WHERE failures.status IN ('Resent', 'Done') AND failures.times_resent = excluded.times_resent
             RETURNING id
         )
