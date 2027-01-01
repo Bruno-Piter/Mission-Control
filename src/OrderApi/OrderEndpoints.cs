@@ -54,20 +54,26 @@ public static class OrderEndpoints
 
 public sealed record OrderRequest(string? CustomerId, decimal Amount, string? PaymentMethod)
 {
+    /// <summary>The most that fits in numeric(18,2).</summary>
+    const decimal Limit = 9_999_999_999_999_999.99m;
+
     public Dictionary<string, string[]> Problems()
     {
         var problems = new Dictionary<string, string[]>();
 
-        if (string.IsNullOrWhiteSpace(CustomerId))
-            problems["customerId"] = ["Required."];
-        if (string.IsNullOrWhiteSpace(PaymentMethod))
-            problems["paymentMethod"] = ["Required."];
+        if (!IsText(CustomerId))
+            problems["customerId"] = ["Required, without control characters."];
+        if (!IsText(PaymentMethod))
+            problems["paymentMethod"] = ["Required, without control characters."];
         // The column keeps two decimals. Rounding here would charge a value nobody asked for.
-        if (Amount <= 0 || Amount != decimal.Round(Amount, 2))
-            problems["amount"] = ["Must be greater than zero, with at most two decimals."];
+        if (Amount is <= 0 or > Limit || Amount != decimal.Round(Amount, 2))
+            problems["amount"] = [FormattableString.Invariant($"Must be greater than zero and up to {Limit}, with at most two decimals.")];
 
         return problems;
     }
+
+    // PostgreSQL cannot store a NUL in text. The other control characters have no use here either.
+    static bool IsText(string? value) => !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
 
     public Order ToOrder(Guid id, DateTimeOffset now) => new()
     {
