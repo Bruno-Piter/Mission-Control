@@ -3,7 +3,7 @@ import { stageNames, stageState } from "../text/conditions";
 import { Mark } from "./Mark";
 import css from "./Stages.module.css";
 
-/** The path of an order, left to right. Numbers the broker could not give are a dash, never a zero. */
+/** The path of an order, left to right. A dash is a number that nobody could give. */
 export function Stages({ status }: { status?: Status }) {
   return (
     <ol className={css.stages}>

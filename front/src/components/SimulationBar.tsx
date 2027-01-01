@@ -50,7 +50,7 @@ export function SimulationBar() {
             Abrir um dos pedidos
           </button>
         )}
-        <p>{error ? "O provedor simulado não responde." : `Extrato do provedor: ${ledger(simulation)}`}</p>
+        <p>{error ? "Sem leitura do extrato agora." : `Extrato do provedor: ${ledger(simulation)}`}</p>
       </div>
     </section>
   );

@@ -33,7 +33,7 @@ export function OrderPanel({ id, place, now }: Props) {
         <p>
           {error instanceof NotFound
             ? "Nenhum pedido tem este número."
-            : "A order-api não responde. O pedido aparece aqui assim que ela voltar."}
+            : "Não deu para ler o pedido agora. Ele aparece aqui assim que der."}
         </p>
       )}
     </>

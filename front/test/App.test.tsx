@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
-import type { Status } from "../src/api";
+import type { OrdersLine, Status } from "../src/api";
 import { createQueryClient } from "../src/queryClient";
 import { FakeConsole } from "./fakeConsole";
 import { aCondition, aFailure, aGroup, anOrder, aResend, at, calmStatus, failingStatus } from "./samples";
@@ -34,12 +34,23 @@ async function change(console: FakeConsole, status: Partial<Status>) {
   await seconds(1);
 }
 
-test("what the broker could not tell is a dash and not a zero", async () => {
-  const unknown = calmStatus.stages.map((stage) => ({ ...stage, ready: null, inProgress: null }));
-  await open(new FakeConsole({ ...calmStatus, conditions: [aCondition({ kind: "brokerDown" })], stages: unknown }));
+test("with something unread, no part of the page says that all is well", async () => {
+  await open(new FakeConsole({ ...calmStatus, groups: null, history: null }));
+
+  expect(headline()).toHaveTextContent("Leitura incompleta.");
+  expect(document.body).not.toHaveTextContent(/nada a fazer|nenhuma falha/i);
+});
+
+test("what could not be read is a dash", async () => {
+  const stages = calmStatus.stages.map((stage) => ({ ...stage, ready: null, inProgress: null }));
+  const orders = { ...(calmStatus.orders as OrdersLine), failing: null, discarded: null, waiting: null };
+  await open(new FakeConsole({ ...calmStatus, conditions: [aCondition({ kind: "brokerDown" })], stages, orders }));
 
   expect(headline()).toHaveTextContent("O RabbitMQ não responde.");
   expect(screen.getByText("billing-worker").closest("li")).toHaveTextContent("na fila – · com o worker –");
+  expect(screen.getByText(/^Aceitos/)).toHaveTextContent(
+    "Aceitos 32 = cobrados 31 + recusados 1 + em falha – + descartados – + esperando –",
+  );
 });
 
 test("the tab says what is wrong too", async () => {
@@ -251,7 +262,7 @@ test("an order that could not be read shows up by itself as soon as it can", asy
   const { console, user } = await open(new FakeConsole(calmStatus));
   console.down = true;
   await user.type(screen.getByRole("textbox", { name: "Pedido" }), `${anOrder.id}{Enter}`);
-  expect(await screen.findByText(/^A order-api não responde/)).toBeVisible();
+  expect(await screen.findByText(/^Não deu para ler o pedido agora/)).toBeVisible();
 
   console.order = anOrder;
   console.down = false;
@@ -261,7 +272,7 @@ test("an order that could not be read shows up by itself as soon as it can", asy
 });
 
 test("an order that stopped without a message can be opened from the headline", async () => {
-  const lost = aCondition({ kind: "lostOrders", subject: anOrder.id, count: 1 });
+  const lost = aCondition({ kind: "lostOrders", subject: "orders", count: 1, order: anOrder.id });
   const console = new FakeConsole({ ...calmStatus, conditions: [lost] });
   console.order = { ...anOrder, events: anOrder.events.slice(0, 1) };
   const { user } = await open(console);

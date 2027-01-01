@@ -3,9 +3,11 @@ export type Severity = "fault" | "caution" | "active";
 export type ConditionKind =
   | "databaseDown"
   | "brokerDown"
+  | "ordersRefused"
   | "serviceDown"
   | "failures"
   | "lostOrders"
+  | "lostNotices"
   | "waiting"
   | "disconnected"
   | "unreadFailures"
@@ -15,12 +17,14 @@ export type ConditionKind =
 export interface Condition {
   kind: ConditionKind;
   severity: Severity;
-  /** The service, queue or order it is about. */
+  /** The service or queue it is about. */
   subject: string;
   count: number;
   since: string;
   /** The type of the error that keeps messages waiting. */
   reason: string | null;
+  /** The oldest one, when it is about orders that stopped. */
+  order: string | null;
 }
 
 export interface Stage {
@@ -37,9 +41,10 @@ export interface OrdersLine {
   accepted: number;
   charged: number;
   declined: number;
-  failing: number;
-  discarded: number;
-  waiting: number;
+  /** These three are null while the console's own database is away. order-api alone cannot tell them apart. */
+  failing: number | null;
+  discarded: number | null;
+  waiting: number | null;
   eventsToSend: number;
 }
 
@@ -90,7 +95,7 @@ export interface Discard {
   restoredAt: string | null;
 }
 
-/** One look at the whole system. Null always means "could not look", never "nothing there". */
+/** One look at the whole system. Null in `orders`, `groups`, `history` and the queue counts is "could not look". */
 export interface Status {
   at: string;
   /** Worst first. */

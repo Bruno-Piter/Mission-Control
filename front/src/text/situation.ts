@@ -1,5 +1,5 @@
 import type { Severity, Status } from "../api";
-import { calm, explain, label, severityNames } from "./conditions";
+import { calm, explain, label, missing, severityNames } from "./conditions";
 import { clock, duration } from "./format";
 
 export interface Situation {
@@ -9,6 +9,7 @@ export interface Situation {
   sentence: string;
   detail: string;
   command?: string;
+  /** The order to look at first. */
   order?: string;
   /** Short enough for a browser tab. */
   title: string;
@@ -32,9 +33,20 @@ export function situation(status: Status | undefined, lost: boolean): Situation 
   if (!status) return { lamp: "calm", word: "Lendo", sentence: "Lendo a situação.", detail: "", title: "" };
 
   const [worst] = status.conditions;
-  if (!worst) return { lamp: "calm", word: "Normal", sentence: "Nada a fazer.", detail: calm(status), title: "" };
+  if (!worst) {
+    const unseen = missing(status);
+    return unseen.length > 0
+      ? {
+          lamp: "calm",
+          word: "Parcial",
+          sentence: "Leitura incompleta.",
+          detail: `Não deu para ver agora: ${unseen.join(", ")}.`,
+          title: "",
+        }
+      : { lamp: "calm", word: "Normal", sentence: "Nada a fazer.", detail: calm(status), title: "" };
+  }
 
-  const { sentence, detail, command, order } = explain(worst, status);
+  const { sentence, detail, command } = explain(worst, status);
   const since = `Desde ${clock(worst.since, status.at)} (${duration(worst.since, status.at)})`;
   return {
     lamp: worst.severity,
@@ -42,7 +54,7 @@ export function situation(status: Status | undefined, lost: boolean): Situation 
     sentence,
     detail: detail ? `${since} · ${detail}` : since,
     command,
-    order,
+    order: worst.order ?? undefined,
     title: `${severityNames[worst.severity]}: ${label(worst.kind, worst.subject, worst.count)}`,
   };
 }

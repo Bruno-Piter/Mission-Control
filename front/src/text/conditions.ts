@@ -37,12 +37,16 @@ export function label(kind: ConditionKind, subject: string, amount: number): str
       return "PostgreSQL sem resposta";
     case "brokerDown":
       return "RabbitMQ sem resposta";
+    case "ordersRefused":
+      return `${subject} sem banco`;
     case "serviceDown":
       return `${subject} fora do ar`;
     case "failures":
       return `${messages(subject, amount)} ${amount === 1 ? "falhou" : "falharam"}`;
     case "lostOrders":
       return `${count(amount, "pedido parado", "pedidos parados")} sem mensagem na fila`;
+    case "lostNotices":
+      return `${count(amount, "pedido cobrado", "pedidos cobrados")} sem aviso ao cliente`;
     case "waiting":
       return `${stageNames[subject] ?? subject} em espera`;
     case "disconnected":
@@ -62,29 +66,40 @@ export interface Words {
   detail?: string;
   /** What brings it back, ready to paste. */
   command?: string;
-  /** The order to look at first. */
-  order?: string;
 }
 
 export function explain(condition: Condition, status: Status): Words {
   const { kind, subject, count: amount, reason } = condition;
 
   switch (kind) {
-    case "databaseDown":
+    case "databaseDown": {
+      const unread = "falhas e histórico ficam sem leitura até ele voltar";
+      const refused = status.conditions.some((other) => other.kind === "ordersRefused");
       return {
         sentence: "O PostgreSQL não responde.",
-        detail: "falhas e histórico ficam sem leitura até ele voltar",
+        detail: refused ? `nenhum pedido novo é aceito; ${unread}` : unread,
         command: start("postgres"),
       };
+    }
 
     case "brokerDown":
       return {
         sentence: "O RabbitMQ não responde.",
+        // Without an answer from order-api, it is not known whether orders still come in.
         detail:
-          amount > 0
-            ? `pedidos continuam entrando: ${count(amount, "evento guardado", "eventos guardados")} no banco`
-            : "pedidos continuam entrando e ficam guardados no banco",
+          status.orders === null
+            ? undefined
+            : amount > 0
+              ? `pedidos continuam entrando: ${count(amount, "evento guardado", "eventos guardados")} no banco`
+              : "pedidos continuam entrando e ficam guardados no banco",
         command: start("rabbitmq"),
+      };
+
+    case "ordersRefused":
+      return {
+        sentence: `A ${subject} não está aceitando pedidos.`,
+        detail: "ela responde, mas não alcança o banco dela",
+        command: start("postgres"),
       };
 
     case "serviceDown":
@@ -110,10 +125,10 @@ export function explain(condition: Condition, status: Status): Words {
     }
 
     case "lostOrders":
+    case "lostNotices":
       return {
         sentence: `${label(kind, subject, amount)}.`,
-        detail: "não há o que reenviar: a mensagem se perdeu antes de chegar a uma fila",
-        order: subject,
+        detail: "não há o que reenviar: a mensagem não está em nenhuma fila nem entre as falhas",
       };
 
     case "waiting":
@@ -148,6 +163,8 @@ export function explain(condition: Condition, status: Status): Words {
 /** The same thing in two or three words, for the stage where it happens. */
 export function stageState({ kind, count: amount, reason }: Condition): string {
   switch (kind) {
+    case "ordersRefused":
+      return "sem banco";
     case "serviceDown":
       return "fora do ar";
     case "waiting":
@@ -159,6 +176,18 @@ export function stageState({ kind, count: amount, reason }: Condition): string {
     default:
       return `${amount} ${amount === 1 ? "falhou" : "falharam"}`;
   }
+}
+
+/** What could not be read this time, and may be wrong without showing. */
+export function missing({ groups, orders, history, stages }: Status): string[] {
+  const parts: [unseen: boolean, name: string][] = [
+    [groups === null, "falhas"],
+    [orders === null, "pedidos"],
+    [history === null, "histórico"],
+    [stages.some(({ ready }) => ready === null), "filas"],
+    ...stages.map(({ alive, service }): [boolean, string] => [!alive, service]),
+  ];
+  return parts.filter(([unseen]) => unseen).map(([, name]) => name);
 }
 
 /** The line under "nothing to do": the last failure, if there was one. */
@@ -185,7 +214,11 @@ const start = (service: string) => `docker compose up -d ${service}`;
 
 const messagesWaiting = (amount: number) => `${count(amount, "mensagem espera", "mensagens esperam")} na fila`;
 
-const waitedFor = (reason: string | null) =>
-  reason === "ProviderUnavailableException" || reason === "ChargeOutcomeUnknownException"
-    ? "o provedor de pagamento"
-    : "o banco de dados";
+const awaited: Record<string, string> = {
+  ProviderUnavailableException: "o provedor de pagamento",
+  ChargeOutcomeUnknownException: "o provedor de pagamento",
+  DatabaseUnavailableException: "o banco de dados",
+};
+
+/** The console does not write the reason down, so it is missing for a few seconds after a restart. */
+const waitedFor = (reason: string | null) => awaited[reason ?? ""] ?? "outro sistema";

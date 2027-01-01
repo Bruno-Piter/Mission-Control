@@ -13,6 +13,7 @@ export const aCondition = (over: Partial<Condition> = {}): Condition => ({
   count: 12,
   since: at(14, 2, 11),
   reason: null,
+  order: null,
   ...over,
 });
 

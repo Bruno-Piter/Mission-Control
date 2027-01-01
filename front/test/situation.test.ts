@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Condition, Status } from "../src/api";
+import type { Condition, Stage, Status } from "../src/api";
 import { situation } from "../src/text/situation";
 import { aCondition, aGroup, aResend, at, calmStatus, failingStatus } from "./samples";
 
@@ -12,6 +12,7 @@ describe("the sentence at the top", () => {
     [{ kind: "failures", count: 1 }, "1 cobrança falhou e não volta sozinha."],
     [{ kind: "failures", count: 3, subject: "notifier-billingcompleted" }, "3 avisos falharam e não voltam sozinhos."],
     [{ kind: "failures", count: 2, subject: "some-new-queue" }, "2 mensagens falharam e não voltam sozinhas."],
+    [{ kind: "ordersRefused", subject: "order-api" }, "A order-api não está aceitando pedidos."],
     [{ kind: "serviceDown", subject: "billing-worker" }, "billing-worker está fora do ar."],
     [{ kind: "disconnected", subject: "billing-worker" }, "billing-worker não está lendo a fila."],
     [
@@ -19,10 +20,12 @@ describe("the sentence at the top", () => {
       "Cobrança esperando o provedor de pagamento.",
     ],
     [
-      { kind: "waiting", subject: "notifier-worker", reason: "NpgsqlException" },
+      { kind: "waiting", subject: "notifier-worker", reason: "DatabaseUnavailableException" },
       "Aviso ao cliente esperando o banco de dados.",
     ],
-    [{ kind: "lostOrders", count: 1, subject: "0192f6a0" }, "1 pedido parado sem mensagem na fila."],
+    [{ kind: "waiting", subject: "billing-worker", reason: null }, "Cobrança esperando outro sistema."],
+    [{ kind: "lostOrders", count: 1, subject: "orders" }, "1 pedido parado sem mensagem na fila."],
+    [{ kind: "lostNotices", count: 2, subject: "notices" }, "2 pedidos cobrados sem aviso ao cliente."],
     [{ kind: "eventsNotSent", count: 2, subject: "order-api" }, "2 eventos ainda não entraram na fila."],
   ])("%o", (condition, sentence) => {
     expect(say(condition).sentence).toBe(sentence);
@@ -40,8 +43,17 @@ describe("the sentence at the top", () => {
     expect(say({ kind: "waiting", subject: "billing-worker" }).command).toBeUndefined();
   });
 
-  test("with the broker down, says that the orders are safe and how many wait", () => {
+  test("with the broker down, says that the orders are safe and how many wait, if order-api said so", () => {
     expect(say({ kind: "brokerDown", count: 14 }).detail).toContain("14 eventos guardados no banco");
+    expect(say({ kind: "brokerDown", count: 0 }, { orders: null }).detail).toBe("Desde 14:02:11 (3 min 12 s)");
+  });
+
+  test("a database outage that also stops the orders says it before anything else", () => {
+    const conditions = [aCondition({ kind: "databaseDown" }), aCondition({ kind: "ordersRefused" })];
+    const detail = "nenhum pedido novo é aceito";
+
+    expect(situation({ ...calmStatus, conditions }, false).detail).toContain(detail);
+    expect(say({ kind: "databaseDown" }).detail).not.toContain(detail);
   });
 
   test("only adds up the money of the queue it is about", () => {
@@ -72,6 +84,21 @@ test("nothing wrong is said as nothing to do, with what happened last", () => {
   expect(situation({ ...calmStatus, history }, false).detail).toBe(
     "Última falha às 13:34:00: 12 cobranças falharam. Durou 6 min.",
   );
+});
+
+const [api, billing, notices] = calmStatus.stages as [Stage, Stage, Stage];
+
+test.each<[Partial<Status>, string]>([
+  [{ groups: null, history: null }, "falhas, histórico"],
+  [{ orders: null }, "pedidos"],
+  [{ stages: [api, { ...billing, ready: null, inProgress: null }, notices] }, "filas"],
+  [{ stages: [api, { ...billing, alive: false }, notices] }, "billing-worker"],
+])("with %o, nobody knows yet that there is nothing to do", (unseen, names) => {
+  expect(situation({ ...calmStatus, ...unseen }, false)).toMatchObject({
+    lamp: "calm",
+    sentence: "Leitura incompleta.",
+    detail: `Não deu para ver agora: ${names}.`,
+  });
 });
 
 test("old data is never shown as if all was well", () => {
