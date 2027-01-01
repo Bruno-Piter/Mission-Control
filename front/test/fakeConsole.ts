@@ -29,7 +29,9 @@ export class FakeConsole {
         return HttpResponse.json({ ...this.status, at: new Date(Date.parse(this.status.at) + looks).toISOString() });
       }),
       http.get("/api/failures/messages", () =>
-        HttpResponse.json({ total: this.messages.length, messages: this.messages }),
+        this.down
+          ? new HttpResponse(null, { status: 502 })
+          : HttpResponse.json({ total: this.messages.length, messages: this.messages }),
       ),
       http.get("/api/failures/:id", () =>
         this.failure ? HttpResponse.json(this.failure) : new HttpResponse(null, { status: 404 }),
@@ -44,10 +46,14 @@ export class FakeConsole {
       }),
       http.post("/api/*", async ({ request }) => {
         const body = (await request.json()) as { scenario?: string };
-        this.asked.push({ path: new URL(request.url).pathname, body });
+        const path = new URL(request.url).pathname;
+        this.asked.push({ path, body });
         if (this.answers === "silence") return HttpResponse.error();
         return HttpResponse.json(
-          { id: "resend-1", requested: 1, orders: body.scenario === "normal" ? [] : [this.order?.id] },
+          {
+            id: path.includes("discard") ? "discard-1" : "resend-1",
+            orders: body.scenario === "normal" ? [] : [this.order?.id],
+          },
           { status: this.answers },
         );
       }),

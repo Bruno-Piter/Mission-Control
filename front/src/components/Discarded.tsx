@@ -3,6 +3,7 @@ import { discardReasons, refusal } from "../text/errors";
 import { clock } from "../text/format";
 import { contentOf, messages } from "../text/queues";
 import { useAction } from "../useAction";
+import { Action } from "./Action";
 
 interface Props {
   discard: Pick<Discard, "id" | "queue" | "count" | "reason" | "restoredAt">;
@@ -21,11 +22,17 @@ export function Discarded({ discard, now, lost }: Props) {
       {discard.restoredAt ? (
         `Desfeito às ${clock(discard.restoredAt, now)}.`
       ) : (
-        <button type="button" className="link" disabled={lost || restore.isPending} onClick={() => restore.mutate()}>
-          {discard.count === 1 ? "Restaurar" : `Restaurar tod${ending}s`}
-        </button>
+        <>
+          <Action
+            className="link"
+            off={lost || restore.isPending || restore.isSuccess}
+            onClick={() => restore.mutate()}
+          >
+            {discard.count === 1 ? "Restaurar" : `Restaurar tod${ending}s`}
+          </Action>
+          {restore.error && <p role="alert">{refusal(restore.error)}</p>}
+        </>
       )}
-      {restore.error && <p role="alert">{refusal(restore.error)}</p>}
     </>
   );
 }

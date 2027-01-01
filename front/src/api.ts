@@ -56,6 +56,7 @@ export interface FailureGroup {
   resent: number;
   firstFailedAt: string;
   lastFailedAt: string;
+  /** Of the open ones. */
   amount: number;
 }
 

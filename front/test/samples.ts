@@ -3,6 +3,7 @@ import type {
   Discard,
   FailureDetail,
   FailureGroup,
+  FailureItem,
   OrderEvent,
   OrderStory,
   Resend,
@@ -63,6 +64,16 @@ export const aDiscard = (over: Partial<Discard> = {}): Discard => ({
   restoredAt: null,
   ...over,
 });
+
+export const aMessage: FailureItem = {
+  id: "failure-1",
+  orderId: "0192f6a0-0000-7000-8000-0000a571c2e4",
+  amount: 120,
+  status: "open",
+  timesFailed: 2,
+  firstFailedAt: at(14, 2, 11),
+  lastFailedAt: at(14, 2, 39),
+};
 
 export const aFailure: FailureDetail = {
   id: "failure-1",

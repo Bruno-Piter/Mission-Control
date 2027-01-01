@@ -63,13 +63,13 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button[aria-disabled] {
   border-color: var(--hairline);
   color: var(--ink-3);
   cursor: default;
 }
 
-button:hover:not(:disabled) {
+button:hover:not([aria-disabled]) {
   background: var(--hover);
 }
 
@@ -81,13 +81,13 @@ button.main {
   font-weight: 700;
 }
 
-button.main:disabled {
+button.main[aria-disabled] {
   border-color: var(--hairline);
   background: none;
   color: var(--ink-3);
 }
 
-button.main:hover:not(:disabled) {
+button.main:hover:not([aria-disabled]) {
   border-color: var(--ink-2);
   background: var(--ink-2);
 }
@@ -108,7 +108,7 @@ button.link {
 }
 
 a:hover,
-button.link:hover:not(:disabled) {
+button.link:hover:not([aria-disabled]) {
   background: none;
   color: var(--ink);
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import type { FailureGroup, Resend } from "../api";
 import { clock, count, money } from "../text/format";
 import { consequences } from "../text/resends";
+import { Action } from "./Action";
 import css from "./ResendDialog.module.css";
 
 interface Props {
@@ -9,11 +10,13 @@ interface Props {
   group: FailureGroup;
   last?: Resend;
   now: string;
+  /** The broker can go away while it is open. */
+  off: boolean;
   confirm: () => void;
   close: () => void;
 }
 
-export function ResendDialog({ group, last, now, confirm, close }: Props) {
+export function ResendDialog({ group, last, now, off, confirm, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const amount = count(group.open, "mensagem", "mensagens");
@@ -36,9 +39,9 @@ export function ResendDialog({ group, last, now, confirm, close }: Props) {
       <form method="dialog">
         {/* Focus starts here, so that pressing Enter twice does not send anything. */}
         <button type="submit">Voltar</button>
-        <button
-          type="button"
+        <Action
           className="main"
+          off={off}
           onClick={() => {
             // Only the browser closing it gives the focus back to where it was.
             dialog.current?.close();
@@ -46,7 +49,7 @@ export function ResendDialog({ group, last, now, confirm, close }: Props) {
           }}
         >
           Reenviar {amount}
-        </button>
+        </Action>
       </form>
     </dialog>
   );

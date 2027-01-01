@@ -1,5 +1,5 @@
 import type { FailureGroup, Resend } from "../api";
-import { count } from "./format";
+import { clock, count } from "./format";
 import { contentOf } from "./queues";
 
 /** How far it got while it runs: "7 de 11 devolvidas à fila". */
@@ -29,6 +29,9 @@ export function outcome({ queue, sent, done, failedAgain, refused, skipped, stop
     ...many(stopped, "não saiu, o reenvio foi parado", "não saíram, o reenvio foi parado"),
   ].join(", ");
 }
+
+export const result = (resend: Resend, now: string) =>
+  `Reenvio das ${clock(resend.requestedAt, now)}: ${outcome(resend)}.`;
 
 const A_DAY = 24 * 60 * 60 * 1000;
 

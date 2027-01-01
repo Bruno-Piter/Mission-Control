@@ -4,6 +4,7 @@ import { getSimulation, NotFound, runSimulation, type Scenario } from "../api";
 import { ledger, scenarios } from "../text/simulation";
 import { useAction } from "../useAction";
 import { usePlace } from "../usePlace";
+import { Action } from "./Action";
 import { Link } from "./Link";
 import css from "./SimulationBar.module.css";
 
@@ -27,15 +28,14 @@ export function SimulationBar() {
     <section className={css.bar} aria-labelledby="simulation">
       <h2 id="simulation">Simulação</h2>
       {Object.entries(scenarios).map(([scenario, { button }]) => (
-        <button
+        <Action
           key={scenario}
-          type="button"
           aria-current={scenario === simulation.scenario || undefined}
-          disabled={run.isPending}
+          off={run.isPending}
           onClick={() => run.mutate(scenario as Scenario)}
         >
           {button}
-        </button>
+        </Action>
       ))}
       <div className={css.notes}>
         {run.error ? (

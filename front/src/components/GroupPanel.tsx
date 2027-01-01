@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   type DiscardReason,
@@ -13,9 +13,10 @@ import {
 } from "../api";
 import { guidance, refusal } from "../text/errors";
 import { clock, count, isAfter, money, shortId } from "../text/format";
-import { outcome, progress } from "../text/resends";
+import { progress, result } from "../text/resends";
 import { useAction } from "../useAction";
 import { go, placeOf } from "../usePlace";
+import { Action } from "./Action";
 import { DiscardButton } from "./DiscardButton";
 import { Discarded } from "./Discarded";
 import css from "./GroupPanel.module.css";
@@ -53,9 +54,9 @@ export function GroupPanel({ selected, opened, status, lost }: Props) {
       )}
       {group && (
         <p className={css.facts}>
-          {count(group.open, "aberta", "abertas")}
-          {group.resent > 0 && `, ${group.resent} a caminho`} · {money(group.amount)} · desde{" "}
-          {clock(group.firstFailedAt, status.at)}
+          {group.open > 0 && `${count(group.open, "aberta", "abertas")} · ${money(group.amount)} · `}
+          {group.resent > 0 && `${group.resent} a caminho · `}
+          desde {clock(group.firstFailedAt, status.at)}
         </p>
       )}
       {settled && <p>Nenhuma falha aberta neste grupo.</p>}
@@ -64,11 +65,7 @@ export function GroupPanel({ selected, opened, status, lost }: Props) {
       {group && group.open > 0 && (!resend || resend.finishedAt) && (
         <Actions group={group} last={resend} status={status} lost={lost} />
       )}
-      {resend?.finishedAt && (
-        <p className="result">
-          Reenvio das {clock(resend.requestedAt, status.at)}: {outcome(resend)}.
-        </p>
-      )}
+      {resend?.finishedAt && <p className="result">{result(resend, status.at)}</p>}
       {discardIsNews && (
         <div className="result">
           <Discarded discard={discard} now={status.at} lost={lost} />
@@ -98,15 +95,18 @@ function Actions({ group, last, status, lost }: ActionsProps) {
   const discard = useAction(({ of, reason }: { of: FailureGroup; reason: DiscardReason }) => discardGroup(of, reason));
 
   const brokerDown = status.conditions.some(({ kind }) => kind === "brokerDown");
-  // Accepted, and the last sample is from before that.
-  // Ids grow with time, so a later one also proves that the sample is newer.
-  const starting = resend.isSuccess && !status.history?.resends.some(({ id }) => id >= resend.data.id);
-  const busy = lost || resend.isPending || discard.isPending || starting;
+  const busy =
+    lost ||
+    resend.isPending ||
+    discard.isPending ||
+    unseen(resend.data, status.history?.resends) ||
+    unseen(discard.data, status.history?.discards);
   // The filled button is the next step, and that is only "everything" once one of them went
   // through and nothing else failed since.
   const tested =
     last !== undefined && last.done > 0 && last.failedAgain === 0 && isAfter(last.requestedAt, group.lastFailedAt);
-  const error = resend.error ?? discard.error;
+  // Only the error of the most recent action.
+  const { error } = resend.submittedAt > discard.submittedAt ? resend : discard;
 
   const send = (of: FailureGroup, limit?: number) => {
     setAsking(undefined);
@@ -119,27 +119,21 @@ function Actions({ group, last, status, lost }: ActionsProps) {
     <>
       <div className={css.actions}>
         {group.open > 1 && (
-          <button
-            type="button"
-            className={tested ? "" : "main"}
-            disabled={busy || brokerDown}
-            onClick={() => send(group, 1)}
-          >
+          <Action className={tested ? "" : "main"} off={busy || brokerDown} onClick={() => send(group, 1)}>
             Reenviar 1 para testar
-          </button>
+          </Action>
         )}
-        <button
-          type="button"
+        <Action
           className={tested || group.open === 1 ? "main" : ""}
-          disabled={busy || brokerDown}
+          off={busy || brokerDown}
           onClick={() => (group.open === 1 ? send(group) : setAsking(group))}
         >
           Reenviar {count(group.open, "mensagem", "mensagens")}
-        </button>
+        </Action>
         <DiscardButton
           target={group}
           question={({ open }) => `Por que descartar ${count(open, "mensagem", "mensagens")}?`}
-          disabled={busy}
+          off={busy}
           discard={(of, reason) => {
             go(placeOf(group));
             discard.mutate({ of, reason });
@@ -157,6 +151,7 @@ function Actions({ group, last, status, lost }: ActionsProps) {
           group={asking}
           last={last}
           now={status.at}
+          off={busy || brokerDown}
           confirm={() => send(asking)}
           close={() => setAsking(undefined)}
         />
@@ -164,6 +159,10 @@ function Actions({ group, last, status, lost }: ActionsProps) {
     </>
   );
 }
+
+/** The sample is from before this was accepted. Ids grow with time, so a later one also proves that it is newer. */
+const unseen = (accepted?: { id: string }, listed: { id: string }[] = []) =>
+  accepted !== undefined && !listed.some(({ id }) => id >= accepted.id);
 
 function Progress({ resend, lost }: { resend: Resend; lost: boolean }) {
   const stop = useAction(() => stopResend(resend.id));
@@ -173,23 +172,21 @@ function Progress({ resend, lost }: { resend: Resend; lost: boolean }) {
     <div className={css.progress}>
       <p id={resend.id}>{progress(resend)}</p>
       <progress value={sent + refused + skipped} max={requested} aria-labelledby={resend.id} />
-      <button type="button" disabled={lost || stop.isPending} onClick={() => stop.mutate()}>
+      <Action off={lost || stop.isPending || stop.isSuccess} onClick={() => stop.mutate()}>
         Parar
-      </button>
+      </Action>
       {stop.error && <p role="alert">{refusal(stop.error)}</p>}
     </div>
   );
 }
 
 function Messages({ group, now }: { group: FailureGroup; now: string }) {
-  const { queue, errorType, open, resent, lastFailedAt } = group;
-  const { data } = useQuery({
-    // Looks again when the group changed, and only then.
-    queryKey: ["messages", queue, errorType, open, resent, lastFailedAt],
+  const { data, error } = useQuery({
+    queryKey: ["messages", group.queue, group.errorType],
     queryFn: ({ signal }) => getMessages(group, signal),
-    placeholderData: keepPreviousData,
+    refetchInterval: 2_000,
   });
-  if (!data) return null;
+  if (!data) return error && <p>O console não conseguiu ler as mensagens e continua tentando.</p>;
 
   return (
     <table className={css.messages}>

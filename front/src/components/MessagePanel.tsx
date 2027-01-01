@@ -11,8 +11,10 @@ import {
 } from "../api";
 import { refusal } from "../text/errors";
 import { money, shortId } from "../text/format";
+import { result } from "../text/resends";
 import { useAction } from "../useAction";
 import { placeOf } from "../usePlace";
+import { Action } from "./Action";
 import { DiscardButton } from "./DiscardButton";
 import { Discarded } from "./Discarded";
 import { Link } from "./Link";
@@ -51,12 +53,20 @@ export function MessagePanel({ id, group, status, lost }: Props) {
 }
 
 function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure: FailureDetail }) {
-  const resend = useAction(() => resendMessage(failure.id));
+  // Takes the number of events at the click. More of them later means that the resend had an effect.
+  const resend = useAction((_events: number) => resendMessage(failure.id));
   const discard = useAction((reason: DiscardReason) => discardMessage(failure.id, reason));
   const brokerDown = status.conditions.some(({ kind }) => kind === "brokerDown");
-  const busy = lost || resend.isPending || discard.isPending;
-  const error = resend.error ?? discard.error;
-  const { orderId } = failure;
+  const { orderId, events } = failure;
+
+  // Once accepted it leaves in a moment, or stays because the broker refused it. Until one of the
+  // two is known, it would look as if nothing had been asked.
+  const sent = status.history?.resends.find(({ id }) => id === resend.data?.id);
+  const stayed = sent?.finishedAt && sent.sent === 0 ? sent : undefined;
+  const leaving = resend.isSuccess && !stayed && events.length === resend.variables;
+  const busy = lost || resend.isPending || discard.isPending || leaving;
+  // Only the error of the most recent action.
+  const { error } = resend.submittedAt > discard.submittedAt ? resend : discard;
 
   return (
     <>
@@ -73,7 +83,7 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
         <code translate="no">{failure.messageType}</code>
         {failure.amount !== null && ` · ${money(failure.amount)}`}
       </p>
-      <Story events={failure.events.map((event) => ({ ...event, failure }))} now={status.at} />
+      <Story events={events.map((event) => ({ ...event, failure }))} now={status.at} />
       {orderId && (
         <Link to={{ ...placeOf(group, failure.id), order: orderId }} className="link">
           Ver o pedido inteiro
@@ -83,14 +93,14 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
       {(failure.status === "open" || failure.status === "resent") && (
         <div className={css.actions}>
           {failure.status === "open" && (
-            <button type="button" disabled={busy || brokerDown} onClick={() => resend.mutate()}>
+            <Action off={busy || brokerDown} onClick={() => resend.mutate(events.length)}>
               Reenviar esta mensagem
-            </button>
+            </Action>
           )}
           <DiscardButton
             target={failure}
             question={() => "Por que descartar?"}
-            disabled={busy}
+            off={busy}
             discard={(_, reason) => discard.mutate(reason)}
           />
         </div>
@@ -104,6 +114,7 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
           />
         </div>
       )}
+      {stayed && <p className="result">{result(stayed, status.at)}</p>}
       {error && (
         <p role="alert" className="result">
           {refusal(error)}

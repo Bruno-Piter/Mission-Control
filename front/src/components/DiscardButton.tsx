@@ -1,45 +1,45 @@
 import { useState } from "react";
 import type { DiscardReason } from "../api";
 import { discardReasons } from "../text/errors";
+import { Action } from "./Action";
 import css from "./DiscardButton.module.css";
 
 interface Props<Target> {
   target: Target;
   question: (target: Target) => string;
-  disabled: boolean;
+  off: boolean;
   discard: (target: Target, reason: DiscardReason) => void;
 }
 
 /** Only asks why. A discard can be undone, so there is nothing to confirm. */
-export function DiscardButton<Target>({ target, question, disabled, discard }: Props<Target>) {
+export function DiscardButton<Target>({ target, question, off, discard }: Props<Target>) {
   // As it was when the question was asked. What failed while the person was choosing stays out.
   const [asking, setAsking] = useState<Target>();
 
   return (
     <>
-      <button
-        type="button"
-        disabled={disabled}
+      <Action
+        off={off}
         aria-expanded={asking !== undefined}
         onClick={() => setAsking(asking === undefined ? target : undefined)}
       >
         Descartar
-      </button>
+      </Action>
       {asking !== undefined && (
-        <fieldset className={css.reasons} disabled={disabled}>
+        <fieldset className={css.reasons}>
           <legend>{question(asking)}</legend>
           {Object.entries(discardReasons).map(([reason, text]) => (
-            <button
+            <Action
               key={reason}
-              type="button"
               className="link"
+              off={off}
               onClick={() => {
                 setAsking(undefined);
                 discard(asking, reason as DiscardReason);
               }}
             >
               {text}
-            </button>
+            </Action>
           ))}
         </fieldset>
       )}
