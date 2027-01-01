@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\BillingWorker\BillingWorker.csproj" />
+    <ProjectReference Include="..\..\src\PaymentSimulator\PaymentSimulator.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NSubstitute" />
