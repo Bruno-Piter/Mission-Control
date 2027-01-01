@@ -126,6 +126,20 @@ public sealed class DiscardTests
         Assert.Equal(FailureStatus.Done, (await console.GetFailure(id)).Status);
     }
 
+    [Fact]
+    public async Task A_discard_without_a_reason_is_refused()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+        var group = await AGroupOfTwo(sandbox, console);
+
+        var answer = await console.Post("api/discards", new { group.Queue, group.ErrorType, UpTo = group.LastFailedAt });
+
+        Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+        await console.OnlyGroup(open: 2);
+    }
+
     static async Task<FailureGroup> AGroupOfTwo(Sandbox sandbox, WebApplication console)
     {
         sandbox.Provider.Scenario = Scenario.ContractChanged;

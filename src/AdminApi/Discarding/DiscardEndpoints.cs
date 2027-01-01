@@ -21,8 +21,11 @@ public static class DiscardEndpoints
         Discard(db.Failures.Where(f => f.Id == id), [FailureStatus.Open, FailureStatus.Resent], request.Reason, db, clock, cancel);
 
     static async Task<IResult> Discard(
-        IQueryable<Failure> failures, FailureStatus[] from, DiscardReason reason, ConsoleDbContext db, TimeProvider clock, CancellationToken cancel)
+        IQueryable<Failure> failures, FailureStatus[] from, DiscardReason? why, ConsoleDbContext db, TimeProvider clock, CancellationToken cancel)
     {
+        if (why is not { } reason)
+            return Results.Problem("A discard needs a reason.", statusCode: StatusCodes.Status400BadRequest);
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
         var chosen = await failures
             .Where(f => from.Contains(f.Status))
@@ -86,8 +89,8 @@ public static class DiscardEndpoints
 }
 
 /// <param name="UpTo">The newest failure the person had on screen.</param>
-public sealed record GroupDiscard(string Queue, string ErrorType, DateTimeOffset UpTo, DiscardReason Reason);
+public sealed record GroupDiscard(string Queue, string ErrorType, DateTimeOffset UpTo, DiscardReason? Reason);
 
-public sealed record MessageDiscard(DiscardReason Reason);
+public sealed record MessageDiscard(DiscardReason? Reason);
 
 public sealed record DiscardAccepted(Guid Id, int Count);
