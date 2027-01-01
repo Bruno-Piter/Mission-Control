@@ -1,6 +1,6 @@
 import { type Discard, restoreDiscard } from "../api";
 import { discardReasons, refusal } from "../text/errors";
-import { clock } from "../text/format";
+import { when } from "../text/format";
 import { contentOf, messages } from "../text/queues";
 import { useAction } from "../useAction";
 import { Action } from "./Action";
@@ -20,7 +20,7 @@ export function Discarded({ discard, now, lost }: Props) {
     <>
       Descarte de {messages(discard.queue, discard.count)}: {reason}.{" "}
       {discard.restoredAt ? (
-        `Desfeito às ${clock(discard.restoredAt, now)}.`
+        `Desfeito ${when(discard.restoredAt, now)}.`
       ) : (
         <>
           <Action

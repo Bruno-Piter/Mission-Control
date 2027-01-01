@@ -28,7 +28,7 @@ export function DiscardButton<Target>({ target, question, off, discard }: Props<
         Descartar
       </Action>
       {asking !== undefined && (
-        <fieldset className={css.reasons}>
+        <fieldset ref={show} className={css.reasons}>
           <legend>{question(asking)}</legend>
           {Object.entries(discardReasons).map(([reason, text]) => (
             <Action
@@ -50,3 +50,6 @@ export function DiscardButton<Target>({ target, question, off, discard }: Props<
     </>
   );
 }
+
+/** On a small screen the answers would be below what is visible. */
+const show = (reasons: HTMLFieldSetElement | null) => reasons?.scrollIntoView({ block: "nearest" });

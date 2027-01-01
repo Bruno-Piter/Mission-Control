@@ -1,13 +1,20 @@
-.history li {
+.history {
   display: grid;
   grid-template-columns: auto 10px 1fr;
-  gap: 8px;
+  gap: 0 8px;
+}
+
+.history li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   padding: 4px 16px;
   color: var(--ink-2);
 }
 
 .history time {
   color: var(--ink-3);
+  text-align: right;
 }
 
 .mark {

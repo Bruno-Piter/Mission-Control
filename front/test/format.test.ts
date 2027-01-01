@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clock, duration } from "../src/text/format";
+import { clock, duration, figure, when } from "../src/text/format";
 import { at, now } from "./samples";
 
 test.each([
@@ -20,4 +20,10 @@ test("a clock that is ahead does not give a negative time", () => {
 test("the date only shows up when it is not today", () => {
   expect(clock(at(9, 1, 2), now)).toBe("09:01:02");
   expect(clock(at(23, 58, 0, 3), now)).toBe("03/01 23:58:00");
+  expect(when(at(9, 1, 2), now)).toBe("às 09:01:02");
+  expect(when(at(23, 58, 0, 3), now)).toBe("em 03/01 às 23:58:00");
+});
+
+test("a number that nobody could give is a dash", () => {
+  expect([12_000, 0, null, undefined].map(figure)).toEqual(["12.000", "0", "–", "–"]);
 });

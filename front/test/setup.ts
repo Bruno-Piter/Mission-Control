@@ -16,7 +16,7 @@ afterEach(() => {
 
 afterAll(() => server.close());
 
-// In jsdom these exist and do nothing.
+// jsdom does not have these.
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };
@@ -24,4 +24,4 @@ HTMLDialogElement.prototype.close = function () {
   this.open = false;
   this.dispatchEvent(new Event("close"));
 };
-window.matchMedia = () => ({ matches: false }) as MediaQueryList;
+HTMLElement.prototype.scrollIntoView = () => {};

@@ -28,11 +28,11 @@ export class Console {
   async orders() {
     const line = await this.page.getByText(/^Aceitos/).innerText();
     return {
-      accepted: read(line, /Aceitos (\d+)/),
-      charged: read(line, /cobrados (\d+)/),
-      declined: read(line, /recusados (\d+)/),
-      failing: read(line, /em falha (\d+)/),
-      waiting: read(line, /esperando (\d+)/),
+      accepted: read(line, /Aceitos (\S+)/),
+      charged: read(line, /cobrados (\S+)/),
+      declined: read(line, /recusados (\S+)/),
+      failing: read(line, /em falha (\S+)/),
+      waiting: read(line, /esperando (\S+)/),
     };
   }
 
@@ -43,7 +43,7 @@ export class Console {
   /** "Extrato do provedor: 25 chamadas, 11 cobranças, nenhuma em dobro" */
   async ledger() {
     const line = await this.simulation.getByText(/^Extrato do provedor/).innerText();
-    return { charges: read(line, /(\d+) cobrança/), twice: read(line, /(\d+) em dobro/) };
+    return { charges: read(line, /(\S+) cobrança/), twice: read(line, /(\S+) em dobro/) };
   }
 
   async expectAccessible() {
@@ -63,7 +63,11 @@ export class Console {
   }
 }
 
-const read = (text: string, pattern: RegExp) => Number(text.match(pattern)?.[1] ?? 0);
+/** "1.234" has thousands in it. A dash is a number that could not be read, so it must not pass for zero. */
+function read(text: string, pattern: RegExp) {
+  const found = text.match(pattern)?.[1] ?? "nenhuma";
+  return found === "nenhuma" ? 0 : Number(found.replaceAll(".", ""));
+}
 
 export const test = base.extend<{ console: Console }>({
   console: async ({ page }, use) => use(new Console(page)),

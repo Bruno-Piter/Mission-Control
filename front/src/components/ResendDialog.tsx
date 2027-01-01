@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import type { FailureGroup, Resend } from "../api";
-import { clock, count, money } from "../text/format";
+import { count, money, when } from "../text/format";
 import { consequences } from "../text/resends";
 import { Action } from "./Action";
 import css from "./ResendDialog.module.css";
@@ -32,8 +32,8 @@ export function ResendDialog({ group, last, now, off, confirm, close }: Props) {
       <p>{consequences(group, now)}</p>
       {last && last.failedAgain > 0 && (
         <p className={css.warning}>
-          O último reenvio, das {clock(last.requestedAt, now)}, voltou a falhar. Se nada mudou desde então, estas também
-          vão falhar.
+          O último reenvio, pedido {when(last.requestedAt, now)}, voltou a falhar. Se nada mudou desde então, estas
+          também vão falhar.
         </p>
       )}
       <form method="dialog">

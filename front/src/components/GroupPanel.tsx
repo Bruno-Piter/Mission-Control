@@ -12,7 +12,7 @@ import {
   stopResend,
 } from "../api";
 import { guidance, refusal } from "../text/errors";
-import { clock, count, isAfter, money, shortId } from "../text/format";
+import { clock, count, figure, isAfter, money, shortId } from "../text/format";
 import { progress, result } from "../text/resends";
 import { useAction } from "../useAction";
 import { go, placeOf } from "../usePlace";
@@ -55,7 +55,7 @@ export function GroupPanel({ selected, opened, status, lost }: Props) {
       {group && (
         <p className={css.facts}>
           {group.open > 0 && `${count(group.open, "aberta", "abertas")} · ${money(group.amount)} · `}
-          {group.resent > 0 && `${group.resent} a caminho · `}
+          {group.resent > 0 && `${figure(group.resent)} a caminho · `}
           desde {clock(group.firstFailedAt, status.at)}
         </p>
       )}
@@ -193,7 +193,7 @@ function Messages({ group, now }: { group: FailureGroup; now: string }) {
     <table className={css.messages}>
       <caption>
         {data.total > data.messages.length
-          ? `As ${data.messages.length} mais antigas de ${data.total} mensagens`
+          ? `As ${data.messages.length} mais antigas de ${figure(data.total)} mensagens`
           : "Mensagens, da mais antiga para a mais nova"}
       </caption>
       <thead>

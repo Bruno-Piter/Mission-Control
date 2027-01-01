@@ -1,6 +1,6 @@
 import type { Severity, Status } from "../api";
 import { calm, explain, label, missing, severityNames } from "./conditions";
-import { clock, duration } from "./format";
+import { clock, dated, duration } from "./format";
 
 export interface Situation {
   lamp: Severity | "calm" | "lost";
@@ -22,9 +22,7 @@ export function situation(status: Status | undefined, lost: boolean): Situation 
     return {
       lamp: "lost",
       word: "Sem dados",
-      sentence: status
-        ? `Sem contato com o console desde ${clock(status.at, status.at)}.`
-        : "O console ainda não respondeu.",
+      sentence: status ? `Sem contato com o console desde ${dated(status.at)}.` : "O console ainda não respondeu.",
       detail: status
         ? "O que está abaixo é dessa hora. As ações voltam quando ele responder."
         : "A admin-api pode estar subindo.",

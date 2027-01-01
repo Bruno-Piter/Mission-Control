@@ -1,6 +1,5 @@
 .groups {
   width: 100%;
-  table-layout: fixed;
 }
 
 .groups th,
@@ -17,6 +16,7 @@
 }
 
 .groups th:first-child {
+  width: 100%;
   padding-left: 16px;
   text-align: left;
 }
@@ -24,19 +24,6 @@
 .groups td:last-child,
 .groups th:last-child {
   padding-right: 16px;
-}
-
-.groups thead th:nth-child(2) {
-  width: 44px;
-}
-
-.groups thead th:nth-child(3),
-.groups thead th:nth-child(4) {
-  width: 75px;
-}
-
-.groups thead th:nth-child(5) {
-  width: 110px;
 }
 
 .groups tbody tr {
@@ -54,11 +41,18 @@
   background: var(--selected);
 }
 
+.groups tbody th:first-child {
+  padding-left: 34px;
+}
+
+/* The mark is in the margin, so that everything that wraps lines up with the title. */
 .groups a {
   display: grid;
   grid-template-columns: 10px 1fr;
   gap: 8px;
+  margin-left: -18px;
   color: var(--ink);
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -69,13 +63,12 @@
 }
 
 .groups :is(code, small) {
-  margin-left: 18px;
   color: var(--ink-3);
   font-size: 12px;
 }
 
-.groups code + small {
-  margin-left: 8px;
+.groups small {
+  white-space: nowrap;
 }
 
 .empty {
@@ -96,9 +89,5 @@
   /* With the other two hidden, this is the one next to the edge. */
   .groups :is(th, td):nth-child(3) {
     padding-right: 16px;
-  }
-
-  .groups thead th:nth-child(3) {
-    width: 83px;
   }
 }

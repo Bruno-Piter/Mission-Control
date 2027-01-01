@@ -22,7 +22,7 @@
   width: 280px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--outline);
   border-radius: 2px;
   background: none;
   font: 12px / 18px var(--mono);

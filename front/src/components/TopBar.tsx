@@ -1,9 +1,9 @@
-import { clock } from "../text/format";
+import { clock, dated } from "../text/format";
 import { go, usePlace } from "../usePlace";
 import css from "./TopBar.module.css";
 
 /** Says when the numbers are from, which stays true when they stop coming. */
-export function TopBar({ at }: { at?: string }) {
+export function TopBar({ at, lost }: { at?: string; lost: boolean }) {
   const place = usePlace();
 
   return (
@@ -14,7 +14,7 @@ export function TopBar({ at }: { at?: string }) {
         <input id="order" name="order" required autoComplete="off" spellCheck={false} />
         <button type="submit">Abrir</button>
       </form>
-      <span className={css.at}>{at ? `dados de ${clock(at, at)}` : "sem dados ainda"}</span>
+      <span className={css.at}>{at ? `dados de ${lost ? dated(at) : clock(at, at)}` : "sem dados ainda"}</span>
     </header>
   );
 }

@@ -72,6 +72,18 @@ test("what could not be read is a dash", async () => {
   );
 });
 
+test("the same number looks the same everywhere", async () => {
+  const orders = { ...(calmStatus.orders as OrdersLine), failing: 12_000 };
+  const groups = [aGroup({ open: 12_000, resent: 1_500 })];
+  await open(new FakeConsole({ ...failingStatus, conditions: [aCondition({ count: 12_000 })], orders, groups }));
+
+  expect(headline()).toHaveTextContent("12.000 cobranças falharam");
+  expect(screen.getByText("billing-worker").closest("li")).toHaveTextContent("12.000 falharam");
+  expect(screen.getByText(/^Aceitos/)).toHaveTextContent("em falha 12.000");
+  expect(openFailures()).toEqual(["12.000"]);
+  expect(detail().getByText(/abertas/)).toHaveTextContent(/^12\.000 abertas .* 1\.500 a caminho/);
+});
+
 test("the tab says what is wrong too", async () => {
   await open(new FakeConsole(failingStatus));
 
@@ -85,7 +97,8 @@ test.each(["down", "stuck"] as const)("when the console is %s, nobody can act on
   console[problem] = true;
   await seconds(8);
 
-  expect(headline()).toHaveTextContent("Sem contato com o console desde 14:05:23.");
+  expect(headline()).toHaveTextContent("Sem contato com o console desde 04/01 14:05:23.");
+  expect(screen.getByText("dados de 04/01 14:05:23")).toBeVisible();
   expect(["Reenviar 1 para testar", "Reenviar 12 mensagens", "Descartar"].map(isOff)).toEqual([true, true, true]);
   await user.click(button("Reenviar 1 para testar"));
   expect(console.asked).toEqual([]);
@@ -105,7 +118,7 @@ test("the next step is to test with one, and only after that to send everything"
 
   const resends = [aResend({ done: 0, failedAgain: 1 })];
   await change(console, { history: { occurrences: [], discards: [], resends } });
-  expect(await screen.findByText("Reenvio das 14:02:58: 1 devolvida à fila, 1 voltou a falhar.")).toBeVisible();
+  expect(await screen.findByText("Reenvio pedido às 14:02:58: 1 devolvida à fila, 1 voltou a falhar.")).toBeVisible();
   expect(button("Reenviar 1 para testar")).toHaveClass("main");
 
   await change(console, { history: { occurrences: [], discards: [], resends: [aResend()] } });
@@ -135,7 +148,7 @@ test("warns before sending everything when the last try failed again", async () 
 
   await user.click(button("Reenviar 12 mensagens"));
 
-  expect(screen.getByRole("dialog")).toHaveTextContent("O último reenvio, das 14:02:58, voltou a falhar.");
+  expect(screen.getByRole("dialog")).toHaveTextContent("O último reenvio, pedido às 14:02:58, voltou a falhar.");
 });
 
 test.each([

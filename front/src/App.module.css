@@ -66,6 +66,19 @@
   display: none;
 }
 
+/* A short window, or a laptop zoomed to 200%. Two boxes that scroll would show a few lines each. */
+@media (max-height: 560px) {
+  .screen {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .lists,
+  .detail {
+    overflow: visible;
+  }
+}
+
 @media (min-width: 1440px) {
   .body {
     grid-template-columns: minmax(0, 1fr) 480px;

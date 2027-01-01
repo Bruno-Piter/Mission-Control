@@ -1,9 +1,9 @@
 import type { Condition, Status } from "../api";
 import { stageNames, stageState } from "../text/conditions";
+import { figure } from "../text/format";
 import { Mark } from "./Mark";
 import css from "./Stages.module.css";
 
-/** The path of an order, left to right. A dash is a number that nobody could give. */
 export function Stages({ status }: { status?: Status }) {
   return (
     <ol className={css.stages}>
@@ -17,11 +17,11 @@ export function Stages({ status }: { status?: Status }) {
             <p className={css.numbers}>
               {service === "order-api" ? (
                 <>
-                  eventos a enviar <b>{status?.orders?.eventsToSend ?? "–"}</b>
+                  eventos a enviar <b>{figure(status?.orders?.eventsToSend)}</b>
                 </>
               ) : (
                 <>
-                  na fila <b>{stage?.ready ?? "–"}</b> · com o worker <b>{stage?.inProgress ?? "–"}</b>
+                  na fila <b>{figure(stage?.ready)}</b> · com o worker <b>{figure(stage?.inProgress)}</b>
                 </>
               )}
             </p>

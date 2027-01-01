@@ -1,6 +1,6 @@
 import type { FailureGroup, GroupKey } from "../api";
 import { guidance } from "../text/errors";
-import { clock, money } from "../text/format";
+import { clock, figure, money } from "../text/format";
 import { placeOf } from "../usePlace";
 import css from "./GroupTable.module.css";
 import { Link, Row } from "./Link";
@@ -47,10 +47,10 @@ export function GroupTable({ groups, selected, now }: Props) {
                   <span>{group && <Mark severity={group.open > 0 ? "fault" : "active"} />}</span>
                   {guidance(row.errorType).title}
                 </Link>
-                <code translate="no">{row.queue}</code>
-                {group && group.resent > 0 && <small>{group.resent} a caminho</small>}
+                <code translate="no">{row.queue}</code>{" "}
+                {group && group.resent > 0 && <small>{figure(group.resent)} a caminho</small>}
               </th>
-              <td>{group?.open ?? 0}</td>
+              <td>{figure(group?.open ?? 0)}</td>
               <td>{group && clock(group.firstFailedAt, now)}</td>
               <td className={css.extra}>{group && clock(group.lastFailedAt, now)}</td>
               <td className={css.extra}>{group && money(group.amount)}</td>

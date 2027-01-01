@@ -1,5 +1,5 @@
 import type { Condition, ConditionKind, Occurrence, Severity, Status } from "../api";
-import { clock, count, duration, money } from "./format";
+import { count, duration, figure, money, when } from "./format";
 import { contentOf, messages } from "./queues";
 import { progress } from "./resends";
 
@@ -162,7 +162,7 @@ export function stageState({ kind, count: amount, reason }: Condition): string {
     case "eventsNotSent":
       return "RabbitMQ ainda não aceitou";
     default:
-      return `${amount} ${amount === 1 ? "falhou" : "falharam"}`;
+      return `${figure(amount)} ${amount === 1 ? "falhou" : "falharam"}`;
   }
 }
 
@@ -184,7 +184,7 @@ export function calm(status: Status): string {
 
   const last = status.history?.occurrences.find((past) => past.severity === "fault" && past.endedAt);
   return last?.endedAt
-    ? `Última falha às ${clock(last.startedAt, status.at)}: ${label(last.kind, last.subject, last.count)}. ${lasted(last)}.`
+    ? `Última falha ${when(last.startedAt, status.at)}: ${label(last.kind, last.subject, last.count)}. ${lasted(last)}.`
     : "Nenhuma falha no histórico.";
 }
 

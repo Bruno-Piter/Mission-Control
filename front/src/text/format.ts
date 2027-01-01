@@ -5,11 +5,18 @@ const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "
 
 export const money = (amount: number) => currency.format(amount);
 
-export function clock(at: string, now: string) {
-  const then = new Date(at);
-  const today = then.toDateString() === new Date(now).toDateString();
-  return today ? time.format(then) : `${day.format(then)} ${time.format(then)}`;
-}
+/** A dash is a number that could not be read. */
+export const figure = (amount?: number | null) => (amount == null ? "–" : number.format(amount));
+
+export const dated = (at: string) => `${day.format(new Date(at))} ${time.format(new Date(at))}`;
+
+const isToday = (at: string, now: string) => new Date(at).toDateString() === new Date(now).toDateString();
+
+export const clock = (at: string, now: string) => (isToday(at, now) ? time.format(new Date(at)) : dated(at));
+
+/** The same inside a sentence: "às 14:02:58", "em 03/01 às 23:58:00". */
+export const when = (at: string, now: string) =>
+  `${isToday(at, now) ? "" : `em ${day.format(new Date(at))} `}às ${time.format(new Date(at))}`;
 
 export const isAfter = (one: string, other: string) => Date.parse(one) > Date.parse(other);
 

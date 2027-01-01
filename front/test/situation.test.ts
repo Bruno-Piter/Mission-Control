@@ -101,10 +101,10 @@ test.each<[Partial<Status>, string]>([
   });
 });
 
-test("old data is never shown as if all was well", () => {
+test("old data is never shown as if all was well, and has a date because it can be from another day", () => {
   expect(situation(calmStatus, true)).toMatchObject({
     lamp: "lost",
-    sentence: "Sem contato com o console desde 14:05:23.",
+    sentence: "Sem contato com o console desde 04/01 14:05:23.",
     title: "Sem dados",
   });
 });

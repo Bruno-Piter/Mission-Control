@@ -1,5 +1,5 @@
 import type { Scenario, Simulation } from "../api";
-import { count } from "./format";
+import { count, figure } from "./format";
 
 export const scenarios: Record<Scenario, { button: string; effect: string }> = {
   contractChanged: {
@@ -25,5 +25,5 @@ export function ledger({ ledger: { calls, charged, doubleCharges } }: Simulation
   if (calls === 0) return "nenhuma chamada ainda";
 
   const charges = charged === 0 ? "nenhuma cobrança" : count(charged, "cobrança", "cobranças");
-  return `${count(calls, "chamada", "chamadas")}, ${charges}, ${doubleCharges || "nenhuma"} em dobro`;
+  return `${count(calls, "chamada", "chamadas")}, ${charges}, ${doubleCharges === 0 ? "nenhuma" : figure(doubleCharges)} em dobro`;
 }

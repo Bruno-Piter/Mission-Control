@@ -1,11 +1,11 @@
 import type { FailureGroup, Resend } from "../api";
-import { clock, count } from "./format";
+import { count, figure, when } from "./format";
 import { contentOf } from "./queues";
 
 /** How far it got while it runs: "7 de 11 devolvidas à fila". */
 export function progress({ queue, sent, requested }: Resend) {
   const [, , ending] = contentOf(queue);
-  return `${sent} de ${requested} devolvid${ending}${requested === 1 ? "" : "s"} à fila`;
+  return `${figure(sent)} de ${figure(requested)} devolvid${ending}${requested === 1 ? "" : "s"} à fila`;
 }
 
 const many = (amount: number, one: string, other: string) => (amount > 0 ? [count(amount, one, other)] : []);
@@ -31,7 +31,7 @@ export function outcome({ queue, sent, done, failedAgain, refused, skipped, stop
 }
 
 export const result = (resend: Resend, now: string) =>
-  `Reenvio das ${clock(resend.requestedAt, now)}: ${outcome(resend)}.`;
+  `Reenvio pedido ${when(resend.requestedAt, now)}: ${outcome(resend)}.`;
 
 const A_DAY = 24 * 60 * 60 * 1000;
 

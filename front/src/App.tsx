@@ -35,7 +35,7 @@ export function App() {
 
   return (
     <div className={css.screen} data-open={opened ? "" : undefined}>
-      <TopBar at={status?.at} />
+      <TopBar at={status?.at} lost={lost} />
       <main className={css.main}>
         <Headline situation={now} status={status} retry={retry} />
         <div className={css.overview}>

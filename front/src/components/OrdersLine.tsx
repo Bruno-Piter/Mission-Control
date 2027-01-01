@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import type { OrdersLine as Orders } from "../api";
+import { figure } from "../text/format";
 import css from "./OrdersLine.module.css";
 
 /** Every accepted order is in exactly one of these, so it always adds up. */
@@ -16,12 +17,12 @@ export function OrdersLine({ orders }: { orders?: Orders | null }) {
 
   return (
     <p className={css.line}>
-      Aceitos <b>{orders?.accepted ?? "–"}</b>
+      Aceitos <b>{figure(orders?.accepted)}</b>
       {parts.map(([name, amount], index) => (
         <Fragment key={name}>
           {" "}
           <span>
-            {index === 0 ? "=" : "+"} {name} <b>{amount ?? "–"}</b>
+            {index === 0 ? "=" : "+"} {name} <b>{figure(amount)}</b>
           </span>
         </Fragment>
       ))}

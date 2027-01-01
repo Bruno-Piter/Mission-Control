@@ -1,6 +1,7 @@
 .title {
   font-size: 16px;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .where {
@@ -33,9 +34,6 @@
 
 .progress progress {
   flex: 1;
-  height: 8px;
-  border: 0;
-  background: var(--hairline);
   accent-color: var(--active);
 }
 
@@ -91,6 +89,6 @@
 
   .messages th,
   .messages td {
-    padding-block: 12px;
+    padding: 12px 0 12px 8px;
   }
 }
