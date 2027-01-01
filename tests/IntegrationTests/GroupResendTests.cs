@@ -107,7 +107,8 @@ public sealed class GroupResendTests
         var resend = await console.Finished(await console.Resend(seen).Accepted());
 
         Assert.Equal((2, 2), (resend.Requested, resend.Sent));
-        Assert.Equal(2, (await console.OnlyGroup(open: 3)).Resent);
+        // The value is of what is still open. The other two may have been charged by now.
+        Assert.Equal((2, 3 * 120), await console.OnlyGroup(open: 3) is var left ? (left.Resent, left.Amount) : default);
     }
 
     [Fact]

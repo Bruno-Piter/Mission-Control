@@ -19,14 +19,15 @@ public static class FailureEndpoints
     }
 
     /// <summary>
-    /// Failures of the same kind in the same queue usually have one cause and one fix, so that is
-    /// how they are shown and how they are resent.
+    /// Failures of the same type in the same queue usually share the cause and the fix, so they are
+    /// shown and resent together. Settling a message does not change the order of the groups, or
+    /// the rows would move under the cursor.
     /// </summary>
     public static IQueryable<FailureGroup> UnsettledGroups(this ConsoleDbContext db) =>
         db.Failures
             .Where(f => f.Status == FailureStatus.Open || f.Status == FailureStatus.Resent)
             .GroupBy(f => new { f.Queue, f.ErrorType })
-            .OrderBy(group => group.Min(f => f.FirstFailedAt))
+            .OrderBy(group => group.Key.Queue).ThenBy(group => group.Key.ErrorType)
             .Select(group => new FailureGroup(
                 group.Key.Queue,
                 group.Key.ErrorType,
@@ -34,7 +35,7 @@ public static class FailureEndpoints
                 group.Count(f => f.Status == FailureStatus.Resent),
                 group.Min(f => f.FirstFailedAt),
                 group.Max(f => f.LastFailedAt),
-                group.Sum(f => f.Amount) ?? 0));
+                group.Where(f => f.Status == FailureStatus.Open).Sum(f => f.Amount) ?? 0));
 
     static async Task<MessagePage> Messages(string queue, string errorType, ConsoleDbContext db, CancellationToken cancel)
     {
@@ -88,6 +89,7 @@ public static class FailureEndpoints
     };
 }
 
+/// <param name="Amount">Of the open ones. What was resent may already have gone through.</param>
 public sealed record FailureGroup(
     string Queue, string ErrorType, int Open, int Resent, DateTimeOffset FirstFailedAt, DateTimeOffset LastFailedAt, decimal Amount);
 
