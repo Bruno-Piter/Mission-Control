@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
-import type { DiscardReason, OrdersLine, Status } from "../src/api";
+import type { DiscardReason, OrdersLine, Resend, Status } from "../src/api";
 import { Boundary } from "../src/components/Boundary";
 import { createQueryClient } from "../src/queryClient";
 import { FakeConsole } from "./fakeConsole";
@@ -529,6 +529,16 @@ test.each([
   await user.click(button(name));
 
   expect(console.asked.at(-1)?.path).toBe("/api/discards/discard-1/restore");
+});
+
+test("the history says when it is not all of it", async () => {
+  const resends = Array.from({ length: 20 }, (_, index) => aResend({ id: `resend-${index}` }));
+  const past = (some: Resend[]) => ({ history: { occurrences: [], discards: [], resends: some } });
+  const { console } = await open(new FakeConsole({ ...calmStatus, ...past(resends) }));
+  expect(screen.getByText("Só os 20 mais recentes de cada tipo.")).toBeVisible();
+
+  await change(console, past(resends.slice(1)));
+  await waitFor(() => expect(screen.queryByText(/mais recentes/)).not.toBeInTheDocument());
 });
 
 test("a discard for a reason that this page does not know yet does not take the page down", async () => {

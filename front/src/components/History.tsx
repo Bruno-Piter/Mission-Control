@@ -15,6 +15,9 @@ interface Entry {
   text: ReactNode;
 }
 
+/** As many of each kind as admin-api sends, `HistorySize` there. */
+const LATEST = 20;
+
 /** What happened and what was done about it, in one list. */
 export function History({ status, lost }: { status: Status; lost: boolean }) {
   if (!status.history) return <p className={css.empty}>Sem leitura do histórico enquanto o PostgreSQL não responde.</p>;
@@ -42,14 +45,19 @@ export function History({ status, lost }: { status: Status; lost: boolean }) {
   if (entries.length === 0) return <p className={css.empty}>Nada aconteceu ainda.</p>;
 
   return (
-    <ol className={css.history}>
-      {entries.map(({ key, at, severity, text }) => (
-        <li key={key}>
-          <time dateTime={at}>{clock(at, status.at)}</time>
-          <span className={css.mark}>{severity && <Mark severity={severity} />}</span>
-          <div>{text}</div>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className={css.history}>
+        {entries.map(({ key, at, severity, text }) => (
+          <li key={key}>
+            <time dateTime={at}>{clock(at, status.at)}</time>
+            <span className={css.mark}>{severity && <Mark severity={severity} />}</span>
+            <div>{text}</div>
+          </li>
+        ))}
+      </ol>
+      {[occurrences, resends, discards].some(({ length }) => length >= LATEST) && (
+        <p className={css.cut}>Só os {LATEST} mais recentes de cada tipo.</p>
+      )}
+    </>
   );
 }

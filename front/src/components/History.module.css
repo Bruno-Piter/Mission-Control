@@ -8,6 +8,7 @@
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
+  align-items: baseline;
   padding: 4px 16px;
   color: var(--ink-2);
 }
@@ -20,7 +21,14 @@
 .mark {
   display: flex;
   align-items: center;
+  align-self: start;
   height: 20px;
+}
+
+.cut {
+  padding: 8px 16px;
+  color: var(--ink-3);
+  font-size: 12px;
 }
 
 .empty {
