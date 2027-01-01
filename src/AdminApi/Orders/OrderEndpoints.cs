@@ -28,11 +28,12 @@ public static class OrderEndpoints
 
         var story = new List<OrderEvent> { new(order.AcceptedAt, "accepted") };
         story.AddRange(order.Steps.Select(step => new OrderEvent(step.At, step.Kind, step.Detail)));
-        // Without the end of each failure, because the next step of the order already says it.
+        // The end of a failure is the next step of the order, which is already there. Not when what
+        // failed was the update about a step: that step has its own time, from before the failure.
         story.AddRange(
             from failure in failures
             from e in failure.Events
-            where e.Kind is not FailureEventKind.Done
+            where e.Kind is not FailureEventKind.Done || failure.Reference.Queue == Stage.Orders.Queue
             select new OrderEvent(e.At, JsonNamingPolicy.CamelCase.ConvertName(e.Kind.ToString()), e.Detail, failure.Reference));
 
         return Results.Ok(new OrderStory(

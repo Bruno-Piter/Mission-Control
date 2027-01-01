@@ -1,14 +1,18 @@
 using System.Net;
 using AdminApi.Orders;
 using IntegrationTests.Support;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using OrderApi.Data;
 using PaymentSimulator;
+using Shared.Contracts;
 
 namespace IntegrationTests;
 
 public sealed class OrderStoryTests
 {
     [Fact]
-    public async Task It_has_what_each_service_knows_about_the_order_in_the_order_it_happened()
+    public async Task The_story_of_an_order_shows_what_each_service_did_by_time()
     {
         await using var sandbox = await Sandbox.Create();
         var orders = await sandbox.StartOrders();
@@ -36,6 +40,27 @@ public sealed class OrderStoryTests
         Assert.Equal(["accepted", "failed", "resent", "failed", "resent", "charged", "notified"], story.Events.Select(e => e.Kind));
         Assert.Equal(("billing-ordercreated", group.ErrorType), (story.Events[1].Failure!.Queue, story.Events[1].Failure!.ErrorType));
         Assert.EndsWith((await orders.GetOrder(id)).TraceId!, story.Trace!.ToString());
+    }
+
+    [Fact]
+    public async Task An_update_that_failed_says_when_it_went_through()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var defect = new BrokenWrites();
+        var orders = await sandbox.StartOrders(builder => builder.Services.ConfigureDbContext<OrdersDbContext>(options => options.AddInterceptors(defect)));
+        var console = await sandbox.StartConsole();
+        var id = Guid.CreateVersion7();
+        await orders.PutOrder(id);
+
+        defect.Broken = true;
+        await sandbox.Publish(new BillingCompleted(id, "ana", 120, "ch_1", DateTimeOffset.UtcNow));
+        var group = await console.OnlyGroup(open: 1);
+        defect.Broken = false;
+        await console.Resend(group).Accepted();
+        await Eventually.Is(async () => await console.GetGroups() is [], () => "the update to go through");
+
+        var story = await console.Read<OrderStory>($"api/orders/{id}");
+        Assert.Equal(["accepted", "charged", "failed", "resent", "done"], story.Events.Select(e => e.Kind));
     }
 
     [Fact]
