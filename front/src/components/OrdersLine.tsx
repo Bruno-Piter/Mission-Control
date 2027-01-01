@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { OrdersLine as Orders } from "../api";
 import css from "./OrdersLine.module.css";
 
@@ -15,11 +16,14 @@ export function OrdersLine({ orders }: { orders?: Orders | null }) {
 
   return (
     <p className={css.line}>
-      Aceitos <b>{orders?.accepted ?? "–"}</b>{" "}
+      Aceitos <b>{orders?.accepted ?? "–"}</b>
       {parts.map(([name, amount], index) => (
-        <span key={name}>
-          {index === 0 ? "=" : "+"} {name} <b>{amount ?? "–"}</b>{" "}
-        </span>
+        <Fragment key={name}>
+          {" "}
+          <span>
+            {index === 0 ? "=" : "+"} {name} <b>{amount ?? "–"}</b>
+          </span>
+        </Fragment>
       ))}
     </p>
   );

@@ -112,4 +112,13 @@
   .groups td {
     padding-block: 8px;
   }
+
+  /* With the other two hidden, this is the one next to the edge. */
+  .groups :is(th, td):nth-child(3) {
+    padding-right: 16px;
+  }
+
+  .groups thead th:nth-child(3) {
+    width: 83px;
+  }
 }

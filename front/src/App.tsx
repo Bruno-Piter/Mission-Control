@@ -40,34 +40,36 @@ export function App() {
   return (
     <div className={css.screen} data-open={opened ? "" : undefined}>
       <TopBar at={status?.at} />
-      <Headline situation={now} status={status} retry={retry} />
-      <div className={css.overview}>
-        <Stages status={status} />
-        <OrdersLine orders={status?.orders} />
-      </div>
-      <main className={css.body}>
-        <div className={css.lists}>
-          {status && (
-            <>
-              <h2 className={css.heading}>Falhas</h2>
-              {status.groups ? (
-                <GroupTable groups={status.groups} selected={shown} now={status.at} />
-              ) : (
-                <p className={css.unknown}>Sem leitura das falhas enquanto o PostgreSQL não responde.</p>
-              )}
-              <h2 className={css.heading}>Histórico</h2>
-              <History status={status} lost={lost} />
-            </>
-          )}
+      <main className={css.main}>
+        <Headline situation={now} status={status} retry={retry} />
+        <div className={css.overview}>
+          <Stages status={status} />
+          <OrdersLine orders={status?.orders} />
         </div>
-        <section ref={detail} className={css.detail} tabIndex={-1} aria-label="Detalhe">
-          {opened && (
-            <button type="button" className={`link ${css.back}`} onClick={() => go({})}>
-              Voltar à lista
-            </button>
-          )}
-          {status && <Detail place={place} group={shown} status={status} lost={lost} />}
-        </section>
+        <div className={css.body}>
+          <div className={css.lists}>
+            {status && (
+              <>
+                <h2 className={css.heading}>Falhas</h2>
+                {status.groups ? (
+                  <GroupTable groups={status.groups} selected={shown} now={status.at} />
+                ) : (
+                  <p className={css.unknown}>Sem leitura das falhas enquanto o PostgreSQL não responde.</p>
+                )}
+                <h2 className={css.heading}>Histórico</h2>
+                <History status={status} lost={lost} />
+              </>
+            )}
+          </div>
+          <section ref={detail} className={css.detail} tabIndex={-1} aria-label="Detalhe">
+            {opened && (
+              <button type="button" className={`link ${css.back}`} onClick={() => go({})}>
+                Voltar à lista
+              </button>
+            )}
+            {status && <Detail place={place} group={shown} status={status} lost={lost} />}
+          </section>
+        </div>
       </main>
       <SimulationBar />
     </div>

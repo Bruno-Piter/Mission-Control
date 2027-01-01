@@ -18,6 +18,8 @@ front/node_modules/
 front/dist/
 front/.vite/
 front/coverage/
+front/playwright-report/
+front/test-results/
 front/.env
 front/.env.*
 front/.DS_Store

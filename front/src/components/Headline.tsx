@@ -17,11 +17,13 @@ export function Headline({ situation, status, retry }: Props) {
   const others = lamp === "lost" ? [] : (status?.conditions.slice(1) ?? []);
 
   return (
-    <header className={css.headline}>
+    <div className={css.headline}>
       <span className={`${css.lamp} ${css[lamp]}`}>{word}</span>
       <div className={css.what}>
         {/* Read aloud when it changes, so the time that ticks every second stays out of it. */}
-        <h1 role="status">{sentence}</h1>
+        <div role="status">
+          <h1>{sentence}</h1>
+        </div>
         <p>{detail}</p>
       </div>
       <div className={css.side}>
@@ -46,7 +48,7 @@ export function Headline({ situation, status, retry }: Props) {
           </ul>
         )}
       </div>
-    </header>
+    </div>
   );
 }
 

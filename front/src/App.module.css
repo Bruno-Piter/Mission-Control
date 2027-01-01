@@ -1,8 +1,13 @@
 /* Drawn for 1000 x 640: half of a laptop screen, next to a terminal. */
 .screen {
   display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100dvh;
+}
+
+.main {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .body {
@@ -69,6 +74,7 @@
     height: auto;
   }
 
+  .main,
   .body {
     display: block;
   }
