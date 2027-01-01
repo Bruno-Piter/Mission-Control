@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "OrderApi": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:8081",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317"
+      }
+    }
+  }
+}

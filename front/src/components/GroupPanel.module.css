@@ -1,0 +1,94 @@
+.title {
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--ink-3);
+}
+
+.facts {
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.progress p {
+  width: 100%;
+}
+
+.progress progress {
+  flex: 1;
+  accent-color: var(--active);
+}
+
+.messages {
+  width: 100%;
+}
+
+.messages caption {
+  padding-bottom: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: left;
+}
+
+.messages th,
+.messages td {
+  padding: 4px 0 4px 12px;
+  text-align: right;
+  font-weight: 400;
+}
+
+.messages thead th {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.messages th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.messages tbody tr {
+  border-top: 1px solid var(--hairline);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .messages tbody tr:hover {
+    background: var(--hover);
+  }
+}
+
+.messages a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+@media (max-width: 900px) {
+  /* "Voltar à lista" already does it. */
+  .close {
+    display: none;
+  }
+
+  .messages th,
+  .messages td {
+    padding: 12px 0 12px 8px;
+  }
+}

@@ -1,0 +1,36 @@
+.title {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.title code {
+  font-size: 15px;
+}
+
+.facts {
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.raw details {
+  border-top: 1px solid var(--hairline);
+}
+
+.raw summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.raw pre {
+  max-height: 320px;
+  overflow: auto;
+  padding-bottom: 12px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

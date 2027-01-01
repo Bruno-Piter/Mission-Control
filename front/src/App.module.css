@@ -1,0 +1,115 @@
+/* Drawn for 1000 x 640: half of a laptop screen, next to a terminal. */
+.screen {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+.main {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  min-height: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.lists,
+.detail {
+  overflow: auto;
+}
+
+.lists {
+  padding-bottom: 16px;
+}
+
+.lists:focus-visible {
+  outline-offset: -2px;
+}
+
+.heading {
+  padding: 12px 16px 4px;
+}
+
+.unknown {
+  padding: 4px 16px;
+  color: var(--ink-2);
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 16px 24px;
+  border-left: 1px solid var(--hairline);
+  background: var(--panel);
+}
+
+.detail > * {
+  flex: none;
+  max-width: 100%;
+}
+
+.detail > :is(div, table) {
+  width: 100%;
+}
+
+.detail:focus {
+  outline: none;
+}
+
+.back {
+  display: none;
+}
+
+/* A short window, or a laptop zoomed to 200%. Two boxes that scroll would show a few lines each. */
+@media (max-height: 560px) {
+  .screen {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .lists,
+  .detail {
+    overflow: visible;
+  }
+}
+
+@media (min-width: 1440px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 480px;
+  }
+}
+
+@media (max-width: 900px) {
+  .screen {
+    display: block;
+    height: auto;
+  }
+
+  .main,
+  .body {
+    display: block;
+  }
+
+  .detail {
+    display: none;
+    border-left: 0;
+  }
+
+  .screen[data-open] :is(.overview, .lists) {
+    display: none;
+  }
+
+  .screen[data-open] .detail {
+    display: flex;
+  }
+
+  .back {
+    display: block;
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
+  "files": { "includes": ["**", "!package-lock.json"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "css": { "parser": { "cssModules": true } }
+}

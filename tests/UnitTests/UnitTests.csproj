@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AdminApi\AdminApi.csproj" />
+    <ProjectReference Include="..\..\src\BillingWorker\BillingWorker.csproj" />
+    <ProjectReference Include="..\..\src\OrderApi\OrderApi.csproj" />
+    <ProjectReference Include="..\..\src\PaymentSimulator\PaymentSimulator.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

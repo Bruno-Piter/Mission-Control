@@ -1,0 +1,30 @@
+.title {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.title code {
+  font-size: 15px;
+}
+
+.facts {
+  color: var(--ink-2);
+}
+
+.facts code {
+  color: var(--ink-3);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+@media (max-width: 900px) {
+  /* "Voltar à lista" already does it. */
+  .close {
+    display: none;
+  }
+}

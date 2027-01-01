@@ -1,0 +1,14 @@
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reasons legend {
+  padding: 4px 0;
+  color: var(--ink-2);
+}

@@ -1,9 +1,17 @@
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react-swc";
-import path from "path";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { "@": path.resolve(__dirname, "src") } },
-  server: { port: 5173, host: true },
+  server: {
+    port: 5173,
+    // The same paths nginx serves in production, so the browser only ever knows one address.
+    proxy: { "/api": "http://127.0.0.1:5080" },
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: "test/setup.ts",
+    include: ["test/**/*.test.{ts,tsx}"],
+    testTimeout: 15_000,
+  },
 });

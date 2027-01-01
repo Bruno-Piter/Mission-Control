@@ -1,0 +1,50 @@
+/* Dashed, because it shares the page with the console and is not part of it. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 16px;
+  border-top: 1px dashed var(--outline);
+}
+
+.bar h2 {
+  margin-right: 8px;
+}
+
+.bar > button {
+  min-height: 28px;
+}
+
+.bar > button[aria-current] {
+  border-color: var(--ink);
+  background: var(--selected);
+}
+
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  width: 100%;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.notes > :last-child {
+  margin-left: auto;
+}
+
+@media (max-width: 900px) {
+  .bar h2 {
+    width: 100%;
+  }
+
+  .bar > button {
+    min-height: 44px;
+  }
+
+  .notes > :last-child {
+    margin-left: 0;
+  }
+}

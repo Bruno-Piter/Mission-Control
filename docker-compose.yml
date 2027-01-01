@@ -1,20 +1,128 @@
-version: "3.9"
-services:
-  rabbitmq:
-    image: rabbitmq:3-management
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+# docker compose up --build --wait
+#
+#   console    http://localhost:8080
+#   traces     http://localhost:16686
+#   broker     http://localhost:15672   (mission / mission)
+#
+# Every port is bound to this machine only. The console and the traces have no login, and the
+# password of the broker and of the database is in this file.
 
-  zipkin:
-    image: openzipkin/zipkin
-    ports:
-      - "9411:9411"
+name: mission-control
+
+x-shared: &shared
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+  # Otherwise the database driver tries Kerberos first, and the image has no library for it.
+  PGGSSENCMODE: disable
+  RabbitMQ__Host: rabbitmq
+  RabbitMQ__Username: mission
+  RabbitMQ__Password: mission
+
+x-dependencies: &dependencies
+  rabbitmq:
+    condition: service_healthy
+  postgres:
+    condition: service_healthy
+
+services:
+  web:
+    build: front
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      admin-api:
+        condition: service_healthy
+
+  admin-api:
+    build:
+      context: .
+      args: { SERVICE: AdminApi }
+    ports: ["127.0.0.1:5080:8080"]
+    environment:
+      <<: *shared
+      ConnectionStrings__Postgres: Host=postgres;Database=console;Username=mission;Password=mission
+      RabbitMQ__Management: http://rabbitmq:15672
+      Services__OrderApi: http://order-api:8080
+      Services__BillingWorker: http://billing-worker:8080
+      Services__NotifierWorker: http://notifier-worker:8080
+      # Without this one the console loses the simulation bar and keeps everything else.
+      Services__PaymentSimulator: http://payment-simulator:8080
+    depends_on: *dependencies
+
+  order-api:
+    build:
+      context: .
+      args: { SERVICE: OrderApi }
+    # Not 5000, which macOS keeps for itself.
+    ports: ["127.0.0.1:8081:8080"]
+    environment:
+      <<: *shared
+      ConnectionStrings__Postgres: Host=postgres;Database=orders;Username=mission;Password=mission
+    depends_on: *dependencies
+
+  billing-worker:
+    build:
+      context: .
+      args: { SERVICE: BillingWorker }
+    environment:
+      <<: *shared
+      ConnectionStrings__Postgres: Host=postgres;Database=billing;Username=mission;Password=mission
+      PaymentProvider__Url: http://payment-simulator:8080
+    depends_on: *dependencies
+
+  notifier-worker:
+    build:
+      context: .
+      args: { SERVICE: NotifierWorker }
+    environment:
+      <<: *shared
+      ConnectionStrings__Postgres: Host=postgres;Database=notices;Username=mission;Password=mission
+    depends_on: *dependencies
+
+  # Stands in for a company outside of this system. It forgets everything when it restarts.
+  payment-simulator:
+    build:
+      context: .
+      args: { SERVICE: PaymentSimulator }
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+
+  rabbitmq:
+    image: rabbitmq:4.4.2-management
+    # The broker keeps its data in a folder named after the host. With a random name every new
+    # container would start empty, next to the queues of the previous one.
+    hostname: rabbitmq
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    environment:
+      RABBITMQ_DEFAULT_USER: mission
+      RABBITMQ_DEFAULT_PASS: mission
+    volumes: ["rabbitmq:/var/lib/rabbitmq"]
+    healthcheck:
+      # The probe runs as root. If it came before the broker it would create the cookie that both
+      # use, and the broker could not read it. And "ping" answers before anybody can connect.
+      test: ["CMD-SHELL", "test -f /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 2s
+
+  postgres:
+    image: postgres:18.7
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_USER: mission
+      POSTGRES_PASSWORD: mission
+    # One level above where version 17 wanted it.
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      # Over TCP, because the server that runs the first setup only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mission"]
+      interval: 10s
+      start_period: 60s
+      start_interval: 1s
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports: ["127.0.0.1:16686:16686", "127.0.0.1:4317:4317"]
+
+volumes:
+  postgres:
+  rabbitmq:

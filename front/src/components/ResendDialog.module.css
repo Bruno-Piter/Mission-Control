@@ -1,0 +1,29 @@
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  padding: 20px 24px;
+  border: 1px solid var(--outline);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: oklch(0% 0 0 / 0.6);
+}
+
+.dialog h2 {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.dialog p {
+  margin-top: 12px;
+}
+
+.dialog form {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}

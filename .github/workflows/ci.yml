@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # The same broker and database that people run.
+      - run: docker compose up --wait rabbitmq postgres
+      - run: dotnet build
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet test --no-build
+
+  console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: front
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  walkthrough:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # What the readme tells people to type, on a machine that has never seen this repository.
+      - run: docker compose up --build --wait
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci
+        working-directory: front
+      - run: npx playwright install --with-deps chromium
+        working-directory: front
+      - run: npm run e2e
+        working-directory: front
+      - if: failure()
+        run: |
+          docker compose ps -a
+          mkdir -p front/playwright-report
+          docker compose logs --no-color > front/playwright-report/services.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: front/playwright-report
