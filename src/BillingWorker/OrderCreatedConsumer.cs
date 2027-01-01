@@ -17,33 +17,32 @@ public class OrderCreatedConsumer : IConsumer<OrderCreated>
 
     public async Task Consume(ConsumeContext<OrderCreated> context)
     {
-        var msg = context.Message;
+        var order = context.Message;
 
-        // Idempotency by OrderId
-        var already = await _db.ProcessedOrders.FindAsync(msg.OrderId);
-        if (already is not null)
-        {
-            Console.WriteLine($"[billing] Skipping duplicate OrderId={msg.OrderId}");
-            return;
-        }
+        var charge = await _db.ProcessedOrders.FindAsync(order.OrderId) ?? await Charge(order);
 
-        Console.WriteLine($"[billing] Processing OrderId={msg.OrderId} Amount={msg.Amount}");
-
-        _db.ProcessedOrders.Add(new ProcessedOrder
-        {
-            OrderId = msg.OrderId,
-            CustomerId = msg.CustomerId,
-            Amount = msg.Amount,
-            ProcessedAtUtc = DateTimeOffset.UtcNow
-        });
-        await _db.SaveChangesAsync();
-
+        // Published from the stored row, and also when the row was already there:
+        // finding it means a previous delivery charged, not that it got as far as this line.
         await _publisher.Publish(new BillingCompleted(
-            OrderId: msg.OrderId,
-            CustomerId: msg.CustomerId,
-            Amount: msg.Amount,
-            BilledAtUtc: DateTimeOffset.UtcNow,
-            CorrelationId: msg.CorrelationId
+            OrderId: charge.OrderId,
+            CustomerId: charge.CustomerId,
+            Amount: charge.Amount,
+            BilledAtUtc: charge.ProcessedAtUtc,
+            CorrelationId: order.CorrelationId
         ));
+    }
+
+    async Task<ProcessedOrder> Charge(OrderCreated order)
+    {
+        var charge = new ProcessedOrder
+        {
+            OrderId = order.OrderId,
+            CustomerId = order.CustomerId,
+            Amount = order.Amount,
+            ProcessedAtUtc = DateTimeOffset.UtcNow
+        };
+        _db.ProcessedOrders.Add(charge);
+        await _db.SaveChangesAsync();
+        return charge;
     }
 }

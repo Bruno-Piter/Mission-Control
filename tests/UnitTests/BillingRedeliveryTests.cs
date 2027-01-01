@@ -23,10 +23,8 @@ public sealed class BillingRedeliveryTests : IDisposable
         db.Database.EnsureCreated();
     }
 
-    // Today: the redelivery finds the charge, takes it for a duplicate and returns.
-    // The order is charged and nobody downstream ever hears about it.
     [Fact]
-    public async Task A_worker_that_dies_after_charging_never_publishes_the_event()
+    public async Task A_worker_that_dies_after_charging_publishes_on_the_redelivery()
     {
         var order = new OrderCreated("order-1", "ana", 10, DateTimeOffset.UnixEpoch, "trace-1");
 
@@ -38,7 +36,7 @@ public sealed class BillingRedeliveryTests : IDisposable
 
         await using var db = new BillingDbContext(_options);
         Assert.Equal(1, await db.ProcessedOrders.CountAsync(TestContext.Current.CancellationToken));
-        Assert.Empty(_published);
+        Assert.Equal(order.OrderId, Assert.Single(_published).OrderId);
     }
 
     async Task Deliver(OrderCreated order)
