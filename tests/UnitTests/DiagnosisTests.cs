@@ -8,6 +8,7 @@ public class DiagnosisTests
 {
     static readonly DateTimeOffset Now = new(2027, 1, 4, 3, 10, 0, TimeSpan.Zero);
     static readonly Guid Order = Guid.Parse("0192f6a0-0000-7000-8000-000000000001");
+    static readonly Guid Another = Guid.Parse("0192f6a0-0000-7000-8000-000000000002");
 
     [Fact]
     public void Nothing_is_wrong_when_every_queue_has_a_reader_and_nothing_failed() =>
@@ -90,9 +91,13 @@ public class DiagnosisTests
     [Fact]
     public void A_late_order_with_no_message_anywhere_is_lost()
     {
-        var sample = AllWell() with { Orders = Totals() with { Waiting = 1, Overdue = [Order] } };
+        Assert.Equal([new Condition(ConditionKind.LostOrders, "orders", 2, Order: Order)], Diagnosis.Of(Late()));
+        Assert.Equal([new Condition(ConditionKind.LostNotices, "notices", 2, Order: Order)], Diagnosis.Of(NotTold()));
 
-        Assert.Equal([new Condition(ConditionKind.LostOrders, Order.ToString(), 1)], Diagnosis.Of(sample));
+        // A failure somewhere explains one of them, and the other is still lost.
+        var explained = Failures() with { Explained = new HashSet<Guid> { Order } };
+        Assert.Equal([new Condition(ConditionKind.LostOrders, "orders", 1, Order: Another)], Diagnosis.Of(Late() with { Failures = explained }));
+        Assert.Equal([new Condition(ConditionKind.LostNotices, "notices", 1, Order: Another)], Diagnosis.Of(NotTold() with { Failures = explained }));
     }
 
     public static TheoryData<string, Sample> Explanations => new()
@@ -100,15 +105,24 @@ public class DiagnosisTests
         { "its message is still in the queue", Late() with { Queues = Queues(billing: 1) } },
         { "billing is done and the answer is on its way back", Late() with { Queues = Queues(progress: 1) } },
         { "its event was not sent yet", Late() with { Orders = Late().Orders! with { EventsToSend = 1 } } },
-        { "it failed and somebody can see it", Late() with { Failures = Failures() with { Explained = new HashSet<Guid> { Order } } } },
-        { "it failed and was not read yet", Late() with { Queues = [.. Queues(), new QueueDepth("billing-ordercreated_error", 1, 0, 0)] } },
+        { "its notice is still in the queue", NotTold() with { Queues = Queues(notices: 1) } },
+        { "the customer was told and the answer is on its way back", NotTold() with { Queues = Queues(progress: 1) } },
+        { "it failed and was not read yet", Late() with { Queues = [.. Queues(), Unread] } },
         { "the broker cannot be asked", Late() with { Queues = null } },
         { "the failures cannot be read", Late() with { Failures = null } }
     };
 
     [Theory, MemberData(nameof(Explanations), DisableDiscoveryEnumeration = true)]
     public void A_late_order_is_not_lost_while_there_may_be_an_explanation(string explanation, Sample sample) =>
-        Assert.True(Diagnosis.Of(sample).All(condition => condition.Kind is not ConditionKind.LostOrders), explanation);
+        Assert.True(Diagnosis.Of(sample).All(condition => condition.Kind is not (ConditionKind.LostOrders or ConditionKind.LostNotices)), explanation);
+
+    [Fact]
+    public void The_events_of_new_orders_say_nothing_about_a_notice()
+    {
+        var sample = NotTold() with { Orders = NotTold().Orders! with { EventsToSend = 1, EventsToSendSince = Now } };
+
+        Assert.Equal([ConditionKind.LostNotices, ConditionKind.EventsNotSent], Diagnosis.Of(sample).Select(condition => condition.Kind));
+    }
 
     [Fact]
     public void The_worst_comes_first_and_gives_the_screen_its_colour()
@@ -117,7 +131,7 @@ public class DiagnosisTests
         {
             Services = Services(billing: null, notifier: new ServiceHealth(new Wait(Now, "DatabaseUnavailableException"))),
             Orders = null,
-            Queues = [.. Queues(billing: 2), new QueueDepth("billing-ordercreated_error", 1, 0, 0)],
+            Queues = [.. Queues(billing: 2), Unread],
             Failures = Failures(Group("billing-ordercreated", "X", open: 1, Now, resent: 1))
         };
 
@@ -153,13 +167,17 @@ public class DiagnosisTests
 
     static Sample AllWell() => new(Now, Queues(), Services(), Totals(), Failures());
 
-    static Sample Late() => AllWell() with { Orders = Totals() with { Waiting = 1, Overdue = [Order] } };
+    static Sample Late() => AllWell() with { Orders = Totals() with { Waiting = 2, Overdue = [Order, Another] } };
 
-    static QueueDepth[] Queues(int billing = 0, int billingConsumers = 1, int progress = 0) =>
+    static Sample NotTold() => AllWell() with { Orders = Totals() with { Charged = 2, OverdueNotices = [Order, Another] } };
+
+    static readonly QueueDepth Unread = new("billing-ordercreated_error", 1, 0, 0);
+
+    static QueueDepth[] Queues(int billing = 0, int billingConsumers = 1, int progress = 0, int notices = 0) =>
     [
         new("orders-progress", progress, 0, 1),
         new("billing-ordercreated", billing, 0, billingConsumers),
-        new("notifier-billingcompleted", 0, 0, 1)
+        new("notifier-billingcompleted", 0, notices, 1)
     ];
 
     static Dictionary<string, ServiceHealth?> Services() => Services(new ServiceHealth());
@@ -171,7 +189,7 @@ public class DiagnosisTests
         ["notifier-worker"] = notifier ?? new ServiceHealth()
     };
 
-    static OrderTotals Totals() => new(0, 0, 0, 0, [], 0, null);
+    static OrderTotals Totals() => new(0, 0, 0, 0, [], [], 0, null);
 
     static StoredFailures Failures(params FailureGroup[] groups) => new(groups, new HashSet<Guid>(), 0, 0, 0);
 

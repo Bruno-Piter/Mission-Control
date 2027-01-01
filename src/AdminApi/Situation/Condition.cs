@@ -16,6 +16,9 @@ public enum ConditionKind
     /// <summary>Accepted orders with no result, and nothing in any queue or failure to explain why.</summary>
     LostOrders,
 
+    /// <summary>Charged orders whose customer was not told, with nothing to explain that either.</summary>
+    LostNotices,
+
     /// <summary>Messages retrying until something outside answers again.</summary>
     Waiting,
 
@@ -43,10 +46,12 @@ public enum Severity
     Active
 }
 
-/// <param name="Subject">The service, queue or order it is about.</param>
+/// <param name="Subject">The service or the queue it is about, when it is about one.</param>
 /// <param name="Count">How many messages or orders are affected, when that can be counted.</param>
 /// <param name="Since">When the source knows it. Otherwise it counts from the first time it was seen.</param>
-public sealed record Condition(ConditionKind Kind, string Subject, int Count = 0, DateTimeOffset? Since = null, string? Reason = null)
+/// <param name="Order">The one to start from, when it is about orders that have no message to look at.</param>
+public sealed record Condition(
+    ConditionKind Kind, string Subject, int Count = 0, DateTimeOffset? Since = null, string? Reason = null, Guid? Order = null)
 {
     public Severity Severity => Kind.Severity();
 }
@@ -55,7 +60,7 @@ public static class Conditions
 {
     public static Severity Severity(this ConditionKind kind) => kind switch
     {
-        <= ConditionKind.LostOrders => Situation.Severity.Fault,
+        <= ConditionKind.LostNotices => Situation.Severity.Fault,
         < ConditionKind.Resending => Situation.Severity.Caution,
         _ => Situation.Severity.Active
     };
@@ -67,8 +72,8 @@ public static class Conditions
     public static TimeSpan Patience(this ConditionKind kind) => TimeSpan.FromSeconds(kind switch
     {
         ConditionKind.DatabaseDown or ConditionKind.BrokerDown or ConditionKind.OrdersRefused => 3,
-        ConditionKind.ServiceDown or ConditionKind.LostOrders or ConditionKind.UnreadFailures or ConditionKind.EventsNotSent => 10,
+        ConditionKind.Failures or ConditionKind.Waiting or ConditionKind.Resending => 0,
         ConditionKind.Disconnected => 15,
-        _ => 0
+        _ => 10
     });
 }

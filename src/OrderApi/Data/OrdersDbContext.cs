@@ -39,20 +39,22 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
             $"""
             WITH outcome AS (
                 SELECT o.id, o.accepted_at,
-                       coalesce(bool_or(s.kind = 'Charged'), false) AS charged,
+                       max(s.at) FILTER (WHERE s.kind = 'Charged') AS charged_at,
                        coalesce(bool_or(s.kind = 'Declined'), false) AS declined,
                        coalesce(bool_or(s.kind = 'Notified'), false) AS notified
                 FROM orders o LEFT JOIN order_steps s ON s.order_id = o.id
                 GROUP BY o.id
             )
             SELECT count(*)::int AS "Accepted",
-                   count(*) FILTER (WHERE charged)::int AS "Charged",
-                   count(*) FILTER (WHERE declined AND NOT charged)::int AS "Declined",
-                   count(*) FILTER (WHERE NOT charged AND NOT declined)::int AS "Waiting",
+                   count(charged_at)::int AS "Charged",
+                   count(*) FILTER (WHERE declined AND charged_at IS NULL)::int AS "Declined",
+                   count(*) FILTER (WHERE NOT declined AND charged_at IS NULL)::int AS "Waiting",
                    ARRAY(SELECT id FROM outcome
-                         WHERE NOT charged AND NOT declined AND accepted_at < now() - interval '1 minute'
-                         ORDER BY accepted_at LIMIT 100) AS "Overdue",
-                   count(*) FILTER (WHERE charged AND NOT notified)::int AS "ToNotify",
+                         WHERE NOT declined AND charged_at IS NULL AND accepted_at < now() - interval '1 minute'
+                         ORDER BY accepted_at) AS "Overdue",
+                   ARRAY(SELECT id FROM outcome
+                         WHERE NOT notified AND charged_at < now() - interval '1 minute'
+                         ORDER BY charged_at) AS "OverdueNotices",
                    (SELECT count(*) FROM "OutboxMessage")::int AS "EventsToSend",
                    (SELECT min("SentTime") FROM "OutboxMessage") AS "EventsToSendSince"
             FROM outcome
@@ -78,8 +80,8 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
 }
 
 /// <param name="Waiting">Accepted, and billing has not said anything about it yet.</param>
-/// <param name="Overdue">The oldest of those, when they have been waiting for more than a minute.</param>
-/// <param name="ToNotify">Charged, and the customer has not been told yet.</param>
+/// <param name="Overdue">Those that have been waiting for more than a minute, the oldest first.</param>
+/// <param name="OverdueNotices">Charged for more than a minute, and the customer was not told.</param>
 /// <param name="EventsToSend">Saved with an order and still not confirmed by the broker.</param>
 public sealed record OrderTotals(
     int Accepted,
@@ -87,6 +89,6 @@ public sealed record OrderTotals(
     int Declined,
     int Waiting,
     Guid[] Overdue,
-    int ToNotify,
+    Guid[] OverdueNotices,
     int EventsToSend,
     DateTimeOffset? EventsToSendSince);

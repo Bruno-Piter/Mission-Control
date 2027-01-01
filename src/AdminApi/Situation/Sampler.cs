@@ -67,11 +67,12 @@ public sealed partial class Sampler(
             await queues,
             health.ToDictionary(service => service.Key, service => service.Value.Result),
             await totals,
-            await OrNull(Failures(db, (await totals)?.Overdue ?? [], cancel), cancel));
+            await OrNull(Failures(db, await totals, cancel), cancel));
     }
 
-    static async Task<StoredFailures?> Failures(ConsoleDbContext db, IReadOnlyList<Guid> overdue, CancellationToken cancel)
+    static async Task<StoredFailures?> Failures(ConsoleDbContext db, OrderTotals? orders, CancellationToken cancel)
     {
+        Guid[] overdue = [.. orders?.Overdue ?? [], .. orders?.OverdueNotices ?? []];
         var withOrder = db.Failures.Where(f => f.OrderId != null && f.Status != FailureStatus.Done);
         var inBilling = withOrder.Where(f => f.Queue == Stage.Billing.Queue);
 

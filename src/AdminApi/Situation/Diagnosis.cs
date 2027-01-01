@@ -43,8 +43,10 @@ public static class Diagnosis
         if (sample is { Queues: not null, Orders: { EventsToSend: > 0 } orders })
             yield return new Condition(ConditionKind.EventsNotSent, Stage.Orders.Service, orders.EventsToSend, orders.EventsToSendSince);
 
-        if (Lost(sample) is { Count: > 0 } lost)
-            yield return new Condition(ConditionKind.LostOrders, lost[0].ToString(), lost.Count);
+        if (LostOrders(sample) is [var order, ..] lostOrders)
+            yield return new Condition(ConditionKind.LostOrders, "orders", lostOrders.Count, Order: order);
+        if (LostNotices(sample) is [var charged, ..] lostNotices)
+            yield return new Condition(ConditionKind.LostNotices, "notices", lostNotices.Count, Order: charged);
 
         foreach (var queue in (sample.Failures?.Groups ?? []).Where(group => group.Open > 0).GroupBy(group => group.Queue))
             yield return new Condition(ConditionKind.Failures, queue.Key, queue.Sum(group => group.Open), queue.Min(group => group.FirstFailedAt));
@@ -53,17 +55,25 @@ public static class Diagnosis
             yield return new Condition(ConditionKind.Resending, "resends", onTheWay);
     }
 
+    static List<Guid>? LostOrders(Sample sample) =>
+        Lost(sample, sample.Orders?.Overdue, Stage.Billing, sample.Orders?.EventsToSend > 0);
+
+    static List<Guid>? LostNotices(Sample sample) =>
+        Lost(sample, sample.Orders?.OverdueNotices, Stage.Notices, eventsToSend: false);
+
     /// <summary>
     /// An order that waits while every queue that could hold its message is empty will wait for
-    /// ever. It is the one failure that leaves no trace anywhere else.
+    /// ever, and nothing else reports it. Null when there is no way to know: a source is missing, or
+    /// the message of the order may be one of those still on their way.
     /// </summary>
-    static List<Guid> Lost(Sample sample)
+    static List<Guid>? Lost(Sample sample, IReadOnlyList<Guid>? overdue, Stage next, bool eventsToSend)
     {
-        if (sample is not { Queues: { } queues, Orders: { EventsToSend: 0 } orders, Failures: { } failures })
-            return [];
+        if (sample is not { Queues: { } queues, Failures: { } failures } || overdue is null)
+            return null;
 
-        var stillSomewhere = queues.Any(queue => queue.Total > 0
-            && (queue.Name == Stage.Billing.Queue || queue.Name == Stage.Orders.Queue || FailedMessage.OriginOf(queue.Name) is not null));
-        return stillSomewhere ? [] : [.. orders.Overdue.Where(order => !failures.Explained.Contains(order))];
+        List<Guid> unexplained = [.. overdue.Where(order => !failures.Explained.Contains(order))];
+        var onTheWay = eventsToSend || queues.Any(queue => queue.Total > 0
+            && (queue.Name == next.Queue || queue.Name == Stage.Orders.Queue || FailedMessage.OriginOf(queue.Name) is not null));
+        return unexplained.Count > 0 && onTheWay ? null : unexplained;
     }
 }

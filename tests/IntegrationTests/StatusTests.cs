@@ -3,7 +3,10 @@ using AdminApi.Broker;
 using AdminApi.Situation;
 using IntegrationTests.Support;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NotifierWorker.Data;
+using OrderApi.Data;
 using PaymentSimulator;
 
 namespace IntegrationTests;
@@ -58,14 +61,46 @@ public sealed class StatusTests
     [Fact]
     public async Task An_order_saved_without_its_event_is_noticed()
     {
+        const int count = 120;
         await using var sandbox = await Sandbox.Create();
         var (_, _, console) = await StartEverything(sandbox);
-        var id = Guid.CreateVersion7();
 
         await sandbox.Scalar<Guid>("orders",
-            $"INSERT INTO orders (id, customer_id, amount, payment_method, accepted_at) VALUES ('{id}', 'ana', 120, 'card', now() - interval '2 minutes') RETURNING id");
+            $"""
+            INSERT INTO orders (id, customer_id, amount, payment_method, accepted_at)
+            SELECT uuidv7(), 'ana', 120, 'card', now() - interval '2 minutes' FROM generate_series(1, {count}) RETURNING id
+            """);
 
-        Assert.Equal(id.ToString(), (await console.Shows(ConditionKind.LostOrders)).Conditions[0].Subject);
+        var lost = Assert.Single((await console.Shows(ConditionKind.LostOrders)).Conditions);
+        Assert.Equal(count, lost.Count);
+        // There is no message to look at, so the order is where to start.
+        Assert.Equal(1, await sandbox.Scalar<long>("orders", $"SELECT count(*) FROM orders WHERE id = '{lost.Order}'"));
+    }
+
+    [Fact]
+    public async Task A_customer_who_was_charged_and_never_told_is_noticed()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var orders = await sandbox.StartOrders();
+        await sandbox.StartBilling();
+        var (forgotten, failed) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        Task Charged(Guid id) => Eventually.Is(async () => (await orders.GetOrder(id)).Status is OrderStatus.Charged, () => "the order to be charged");
+
+        // The broker takes this event because order-api has a queue for it. The notifier has none yet, and never gets a copy.
+        await orders.PutOrder(forgotten);
+        await Charged(forgotten);
+        var defect = new BrokenWrites();
+        await sandbox.StartNotifier(builder => builder.Services.ConfigureDbContext<NoticesDbContext>(options => options.AddInterceptors(defect)));
+        var console = await sandbox.StartConsole(Hurry);
+        defect.Broken = true;
+        await orders.PutOrder(failed);
+        await Charged(failed);
+        await console.Shows(ConditionKind.Failures);
+        await sandbox.Scalar<Guid>("orders", "UPDATE order_steps SET at = at - interval '2 minutes' RETURNING order_id");
+
+        // Both are late, and one of them has a failure that says why.
+        var lost = (await console.Shows(ConditionKind.Failures, ConditionKind.LostNotices)).Conditions[1];
+        Assert.Equal((1, forgotten), (lost.Count, lost.Order));
     }
 
     [Fact]

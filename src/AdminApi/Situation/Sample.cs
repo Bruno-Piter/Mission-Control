@@ -24,16 +24,14 @@ public sealed record ServiceHealth(Wait? Waiting = null);
 /// <param name="Reason">The type of the error that keeps them waiting.</param>
 public sealed record Wait(DateTimeOffset Since, string Reason);
 
-/// <summary>What order-api answers about its orders.</summary>
-/// <param name="Waiting">Accepted, and billing has not said anything about them yet.</param>
-/// <param name="Overdue">The oldest of those, when they have been waiting for more than a minute.</param>
-/// <param name="EventsToSend">Saved with an order and still not confirmed by the broker.</param>
+/// <summary>The answer of order-api, where each of these is explained.</summary>
 public sealed record OrderTotals(
     int Accepted,
     int Charged,
     int Declined,
     int Waiting,
     IReadOnlyList<Guid> Overdue,
+    IReadOnlyList<Guid> OverdueNotices,
     int EventsToSend,
     DateTimeOffset? EventsToSendSince);
 
