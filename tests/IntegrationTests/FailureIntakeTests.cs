@@ -1,0 +1,105 @@
+using System.Text;
+using AdminApi.Data;
+using IntegrationTests.Support;
+using PaymentSimulator;
+using Shared.Contracts;
+
+namespace IntegrationTests;
+
+public sealed class FailureIntakeTests
+{
+    const string Queue = "billing-ordercreated";
+    const string ErrorQueue = "billing-ordercreated_error";
+
+    [Fact]
+    public async Task Failures_with_the_same_cause_become_one_group_and_leave_the_error_queue()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var orders = await sandbox.StartOrders();
+        var console = await sandbox.StartConsole();
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+        var ids = Enumerable.Range(0, 3).Select(_ => Guid.CreateVersion7()).ToArray();
+
+        foreach (var id in ids)
+            await orders.PutOrder(id);
+
+        await Eventually.Is(async () => await console.GetGroups() is [{ Open: 3 }], () => "one group with three failures");
+        var group = Assert.Single(await console.GetGroups());
+        Assert.Equal((Queue, "UnexpectedProviderAnswerException", 360m), (group.Queue, group.ErrorType, group.Amount));
+        Assert.Equal(0u, await sandbox.Depth(ErrorQueue));
+
+        var messages = await console.GetMessages(group);
+        Assert.Equal(ids.Order(), messages.Select(m => m.OrderId!.Value).Order());
+
+        // The same trace, from the request that created the order to the failure on screen.
+        var failure = await console.GetFailure(messages[0].Id);
+        Assert.Equal((await orders.GetOrder(failure.OrderId!.Value)).TraceId, failure.TraceId);
+        Assert.Contains("\"paymentMethod\": \"card\"", failure.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_message_nobody_can_read_is_kept_like_any_other_and_blocks_nothing()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+        // Empty, not an envelope, not text, and an envelope of a type that no consumer knows.
+        byte[][] bodies = [[], "[]"u8.ToArray(), [0xff, 0x00, 0xfe], "{\"message\":\"\\u0000\"}"u8.ToArray()];
+
+        foreach (var body in bodies)
+            await sandbox.Send(Queue, body, new() { Headers = new Dictionary<string, object?> { ["note"] = "one\0two" } });
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+        await sandbox.Publish(new OrderCreated(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow));
+
+        await Eventually.Is(async () => (await console.GetGroups()).Sum(group => group.Open) == bodies.Length + 1, () => "every message in the console");
+        foreach (var message in (await Task.WhenAll((await console.GetGroups()).Select(console.GetMessages))).SelectMany(page => page))
+            Assert.Equal(FailureStatus.Open, (await console.GetFailure(message.Id)).Status);
+    }
+
+    [Fact]
+    public async Task With_the_database_away_a_failure_stays_in_its_queue_and_is_stored_once_later()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var wire = sandbox.WireToDatabase();
+        await sandbox.StartConsole(database: wire);
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+
+        wire.Cut();
+        await sandbox.Publish(new OrderCreated(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow));
+        await Eventually.Is(() => sandbox.Log.Has("could not be stored and goes back"), () => "the console to give the failure back");
+        wire.Restore();
+
+        await Eventually.Is(async () => await sandbox.Scalar<long>("console", "SELECT count(*) FROM failures") == 1, () => "the failure to be stored");
+        Assert.Equal(0u, await sandbox.Depth(ErrorQueue));
+    }
+
+    [Fact]
+    public async Task The_same_copy_delivered_twice_is_one_failure()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+        var body = Encoding.UTF8.GetBytes("not an envelope");
+
+        await sandbox.Send(Queue, body, new() { MessageId = "same" });
+        await sandbox.Send(Queue, body, new() { MessageId = "same" });
+        await sandbox.Send(Queue, body, new() { MessageId = "other" });
+
+        await Eventually.Is(async () => await console.GetGroups() is [{ Open: 2 }] && await sandbox.Depth(ErrorQueue) == 0, () => "two failures");
+        Assert.All(await console.GetMessages((await console.GetGroups())[0]), message => Assert.Equal(1, message.TimesFailed));
+    }
+
+    [Fact]
+    public async Task The_console_answers_without_the_broker()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var wire = sandbox.WireToBroker();
+        wire.Cut();
+
+        var console = await sandbox.StartConsole(broker: wire);
+
+        Assert.Empty(await console.GetGroups());
+    }
+}

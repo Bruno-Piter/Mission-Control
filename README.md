@@ -192,9 +192,9 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
   - `GET /orders/summary` → totais e eventos aguardando envio
 
 - **AdminApi**
-  - `GET /health` → status da AdminApi
+  - `GET /api/failures` → falhas em aberto, agrupadas por fila e tipo de erro
+  - `GET /api/failures/{id}` → a mensagem, o erro e o que já aconteceu com ela
   - `GET /queues` → filas (via RabbitMQ Management API)
-  - `POST /dlq/replay?queue=<fila_error>&count=10` → **reprocessa DLQ**
 
 ## 🌱 Variáveis de ambiente (resumo) 🌱
 

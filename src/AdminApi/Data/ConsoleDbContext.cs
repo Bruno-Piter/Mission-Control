@@ -1,0 +1,59 @@
+using AdminApi.Failures;
+using Microsoft.EntityFrameworkCore;
+using ServiceDefaults;
+
+namespace AdminApi.Data;
+
+public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbContext(options)
+{
+    public DbSet<Failure> Failures => Set<Failure>();
+    public DbSet<FailureEvent> FailureEvents => Set<FailureEvent>();
+
+    /// <summary>
+    /// Stores a failure, or reopens the one already there. Only a copy that was resent as many
+    /// times as the row says can reopen it. An older one, delivered again because this process
+    /// died between the commit and the ack, changes nothing.
+    /// </summary>
+    public Task Keep(FailedMessage failed, CancellationToken cancel) => Database.ExecuteSqlAsync(
+        $"""
+        WITH kept AS (
+            INSERT INTO failures (
+                id, queue, message_key, message_type, order_id, amount, error_type, error_message, stack_trace, status,
+                times_failed, times_resent, first_failed_at, last_failed_at, trace_id, content_type, correlation_id, body, headers)
+            VALUES (
+                {Guid.CreateVersion7()}, {failed.Queue}, {failed.MessageKey}, {failed.MessageType}, {failed.OrderId}, {failed.Amount},
+                {failed.ErrorType}, {failed.ErrorMessage}, {failed.StackTrace}, 'Open',
+                1, {failed.TimesResent}, {failed.FailedAt}, {failed.FailedAt}, {failed.TraceId}, {failed.ContentType}, {failed.CorrelationId}, {failed.Body}, {failed.Headers}::jsonb)
+            ON CONFLICT (queue, message_key) DO UPDATE SET
+                status = 'Open',
+                times_failed = failures.times_failed + 1,
+                last_failed_at = excluded.last_failed_at,
+                error_type = excluded.error_type,
+                error_message = excluded.error_message,
+                stack_trace = excluded.stack_trace
+            WHERE failures.status IN ('Resent', 'Done') AND failures.times_resent = excluded.times_resent
+            RETURNING id
+        )
+        INSERT INTO failure_events (failure_id, at, kind, detail)
+        SELECT id, {failed.FailedAt}, 'Failed', {failed.ErrorType} FROM kept
+        """, cancel);
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Failure>(failure =>
+        {
+            failure.HasKey(f => f.Id);
+            failure.Property(f => f.Id).ValueGeneratedNever();
+            failure.Property(f => f.Amount).HasPrecision(18, 2);
+            failure.Property(f => f.Status).HasConversion<string>();
+            failure.Property(f => f.Headers).HasColumnType("jsonb");
+            failure.HasIndex(f => new { f.Queue, f.MessageKey }).IsUnique();
+            failure.HasIndex(f => f.OrderId);
+            // Read every second. Leaving the settled failures out keeps the index small.
+            failure.HasIndex(f => new { f.Queue, f.ErrorType }).HasFilter("status IN ('Open', 'Resent')");
+            failure.HasMany(f => f.Events).WithOne().HasForeignKey(e => e.FailureId);
+        });
+        modelBuilder.Entity<FailureEvent>(item => item.Property(e => e.Kind).HasConversion<string>());
+        modelBuilder.UseSnakeCase();
+    }
+}

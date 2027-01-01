@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using AdminApi;
 using BillingWorker;
 using MassTransit;
 using Microsoft.AspNetCore.Builder;
@@ -61,6 +62,9 @@ public sealed class Sandbox : IAsyncDisposable
         return sandbox;
     }
 
+    /// <summary>Warnings and errors of every service in this sandbox.</summary>
+    public TestLog Log { get; } = new();
+
     public Switchboard Provider => _provider.Services.GetRequiredService<Switchboard>();
 
     public LedgerTotals Ledger => _provider.Services.GetRequiredService<Ledger>().Totals();
@@ -74,12 +78,23 @@ public sealed class Sandbox : IAsyncDisposable
     public Task<WebApplication> StartNotifier(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
         Start(NotifierHost.Build, Settings("notices", broker, database), configure);
 
+    public Task<WebApplication> StartConsole(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
+        Start(AdminHost.Build, Settings("console", broker, database), configure);
+
     /// <summary>A connection that can be cut while a service is using it.</summary>
     public Wire WireToBroker() => Keep(new Wire(Broker.Host, Broker.Port));
 
     public Wire WireToDatabase() => Keep(new Wire(Database.Host!, Database.Port));
 
     public Task Publish(object message) => _bus.Publish(message);
+
+    /// <summary>Drops something into a queue without going through any library that knows the contracts.</summary>
+    public async Task Send(string queue, byte[] body, BasicProperties? properties = null)
+    {
+        await using var connection = await Connect();
+        await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(true, true));
+        await channel.BasicPublishAsync("", queue, mandatory: true, properties ?? new BasicProperties(), body);
+    }
 
     /// <summary>Subscribes the way any other service would and remembers what arrives.</summary>
     public async Task<Subscription<T>> Subscribe<T>() where T : class
@@ -92,7 +107,7 @@ public sealed class Sandbox : IAsyncDisposable
     /// <summary>Messages ready in a queue, or null when nobody has declared it.</summary>
     public async Task<uint?> Depth(string queue)
     {
-        await using var connection = await new ConnectionFactory { Uri = new Uri(Broker, _name) }.CreateConnectionAsync();
+        await using var connection = await Connect();
         await using var channel = await connection.CreateChannelAsync();
         try
         {
@@ -133,6 +148,8 @@ public sealed class Sandbox : IAsyncDisposable
         }
     }
 
+    Task<IConnection> Connect() => new ConnectionFactory { Uri = new Uri(Broker, _name) }.CreateConnectionAsync();
+
     async Task<WebApplication> Start(
         Func<string[], Action<WebApplicationBuilder>?, WebApplication> build,
         Dictionary<string, string?> settings,
@@ -141,7 +158,7 @@ public sealed class Sandbox : IAsyncDisposable
         var service = build([], builder =>
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
-            builder.Logging.ClearProviders();
+            builder.Logging.ClearProviders().AddProvider(Log);
             builder.Configuration.AddInMemoryCollection(settings);
             // An event published before the queue exists would go nowhere.
             builder.Services.Configure<MassTransitHostOptions>(host => host.WaitUntilStarted = true);
