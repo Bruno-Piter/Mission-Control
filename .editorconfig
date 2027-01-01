@@ -1,0 +1,19 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_size = 4
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
+dotnet_style_require_accessibility_modifiers = omit_if_default:suggestion
+
+# MassTransit puts the namespace in the message URN, so renaming it would change the wire format.
+[src/Shared.Contracts/**.cs]
+dotnet_diagnostic.CA1716.severity = none

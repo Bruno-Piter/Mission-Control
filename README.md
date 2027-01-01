@@ -1,6 +1,6 @@
 # Mission-Control
 
-Plataforma de **integração com microsserviços** .NET 8 que demonstra:
+Plataforma de **integração com microsserviços** .NET 10 que demonstra:
 - **Mensageria** com RabbitMQ + MassTransit
 - **Idempotência** no consumidor de billing (SQLite/EF Core)
 - **Observabilidade** com OpenTelemetry + Jaeger
@@ -43,7 +43,7 @@ flowchart LR
 
 ## 🧰 Tech Stack 🧰
 
-- **.NET 8** (Minimal APIs & Worker Service), **MassTransit**, **RabbitMQ**
+- **.NET 10** (Minimal APIs & Worker Service), **MassTransit**, **RabbitMQ**
 - **EF Core + SQLite** (idempotência por `OrderId`)
 - **OpenTelemetry** → **Jaeger**
 - **Vite + React + TS + Tailwind** (dashboard)
@@ -66,7 +66,7 @@ Mission-Control/
 
 ## ✅ Pré-requisitos ✅
 
-- **.NET 8 SDK**
+- **.NET 10 SDK**
 - **Node 18+** e **npm**
 - **Docker Desktop** em execução
 

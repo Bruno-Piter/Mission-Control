@@ -1,6 +1,7 @@
 using MassTransit;
 using OpenTelemetry.Trace;
 using OpenTelemetry.Resources;
+using OrderApi;
 using Shared.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -71,5 +72,3 @@ app.MapPost("/orders", async (OrderRequest req, IPublishEndpoint publisher) =>
 });
 
 app.Run();
-
-public record OrderRequest(string? OrderId, string CustomerId, decimal Amount);

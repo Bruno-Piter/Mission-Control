@@ -1,12 +1,9 @@
 using MassTransit;
-using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using Shared.Contracts;
+using NotifierWorker;
 
 var builder = Host.CreateApplicationBuilder(args);
-
-
 
 // OpenTelemetry
 builder.Services.AddOpenTelemetry()
@@ -49,13 +46,3 @@ builder.Services.AddMassTransit(bus =>
 
 var host = builder.Build();
 await host.RunAsync();
-
-public class BillingCompletedConsumer : IConsumer<BillingCompleted>
-{
-    public Task Consume(ConsumeContext<BillingCompleted> context)
-    {
-        var m = context.Message;
-        Console.WriteLine($"[notifier] Billing completed for Order={m.OrderId} Amount={m.Amount} Corr={m.CorrelationId}");
-        return Task.CompletedTask;
-    }
-}

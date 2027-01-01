@@ -68,7 +68,7 @@ app.MapGet("/queues", async (IHttpClientFactory factory) =>
 });
 
 // Replay messages from *_error to original queue
-app.MapPost("/dlq/replay", (string queue, int? count) =>
+app.MapPost("/dlq/replay", async (string queue, int? count) =>
 {
     if (string.IsNullOrWhiteSpace(queue) || !queue.EndsWith("_error", StringComparison.OrdinalIgnoreCase))
         return Results.BadRequest(new { error = "Provide ?queue=<endpoint>_error" });
@@ -83,26 +83,25 @@ app.MapPost("/dlq/replay", (string queue, int? count) =>
     var toReplay = count.GetValueOrDefault(10);
     var moved = 0;
 
-    using var conn = factory.CreateConnection();
-    using var ch = conn.CreateModel();
+    await using var conn = await factory.CreateConnectionAsync();
+    await using var ch = await conn.CreateChannelAsync();
 
     for (var i = 0; i < toReplay; i++)
     {
-        var msg = ch.BasicGet(queue, autoAck: false);
+        var msg = await ch.BasicGetAsync(queue, autoAck: false);
         if (msg is null) break;
 
-        var props = ch.CreateBasicProperties();
-        if (msg.BasicProperties != null)
+        var props = new BasicProperties
         {
-            props.ContentType = msg.BasicProperties.ContentType;
-            props.CorrelationId = msg.BasicProperties.CorrelationId;
-            props.Headers = msg.BasicProperties.Headers;
-            props.MessageId = msg.BasicProperties.MessageId;
-            props.Type = msg.BasicProperties.Type;
-        }
+            ContentType = msg.BasicProperties.ContentType,
+            CorrelationId = msg.BasicProperties.CorrelationId,
+            Headers = msg.BasicProperties.Headers,
+            MessageId = msg.BasicProperties.MessageId,
+            Type = msg.BasicProperties.Type
+        };
 
-        ch.BasicPublish(exchange: "", routingKey: originalQueue, basicProperties: props, body: msg.Body);
-        ch.BasicAck(msg.DeliveryTag, multiple: false);
+        await ch.BasicPublishAsync(exchange: "", routingKey: originalQueue, mandatory: false, basicProperties: props, body: msg.Body);
+        await ch.BasicAckAsync(msg.DeliveryTag, multiple: false);
         moved++;
     }
 
