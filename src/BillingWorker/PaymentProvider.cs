@@ -59,7 +59,7 @@ public sealed class PaymentProvider(HttpClient http, TimeProvider clock)
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException || (exception is OperationCanceledException && !cancel.IsCancellationRequested))
         {
-            throw new ChargeOutcomeUnknownException("The request left and no answer came back.", exception);
+            throw new ChargeOutcomeUnknownException("No answer came back, and the charge may have been made.", exception);
         }
     }
 

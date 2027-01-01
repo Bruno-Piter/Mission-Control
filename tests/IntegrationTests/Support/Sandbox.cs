@@ -38,7 +38,7 @@ public sealed class Sandbox : IAsyncDisposable
     };
 
     // Refuses connections, which is what a service that is not running does.
-    const string Nowhere = "http://127.0.0.1:1";
+    public const string Nowhere = "http://127.0.0.1:1";
 
     readonly string _name = $"test-{Guid.NewGuid():N}"[..13];
     readonly Dictionary<string, string> _addresses = [];
@@ -76,8 +76,14 @@ public sealed class Sandbox : IAsyncDisposable
     public Task<WebApplication> StartOrders(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
         Start(OrdersHost.Build, "OrderApi", Settings("orders", broker, database), configure);
 
-    public Task<WebApplication> StartBilling(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
-        Start(BillingHost.Build, "BillingWorker", Settings("billing", broker, database), configure);
+    public Task<WebApplication> StartBilling(
+        Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null, Wire? provider = null)
+    {
+        var settings = Settings("billing", broker, database);
+        if (provider is not null)
+            settings["PaymentProvider:Url"] = $"http://{Wire.Host}:{provider.Port}";
+        return Start(BillingHost.Build, "BillingWorker", settings, configure);
+    }
 
     public Task<WebApplication> StartNotifier(Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null) =>
         Start(NotifierHost.Build, "NotifierWorker", Settings("notices", broker, database), configure);
@@ -100,6 +106,8 @@ public sealed class Sandbox : IAsyncDisposable
     public Wire WireToManagement() => Keep(new Wire(Management.Host, Management.Port));
 
     public Wire WireToDatabase() => Keep(new Wire(Database.Host!, Database.Port));
+
+    public Wire WireToProvider() => Keep(new Wire(Wire.Host, new Uri(_provider.Urls.First()).Port));
 
     public Task Publish(object message) => _bus.Publish(message);
 

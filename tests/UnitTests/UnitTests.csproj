@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdminApi\AdminApi.csproj" />
+    <ProjectReference Include="..\..\src\BillingWorker\BillingWorker.csproj" />
     <ProjectReference Include="..\..\src\OrderApi\OrderApi.csproj" />
     <ProjectReference Include="..\..\src\PaymentSimulator\PaymentSimulator.csproj" />
   </ItemGroup>

@@ -7,8 +7,8 @@ public sealed class ProviderUnavailableException(string message, Exception? inne
     : TransientException(message, inner);
 
 /// <summary>
-/// The request left and no answer came back. That is not a failed charge, it is one nobody knows
-/// the result of: the customer may have paid. Asking again with the same key is the way to find out.
+/// No answer came back, and the request may have got there. The customer may or may not have paid,
+/// and asking again with the same key is the way to find out.
 /// </summary>
 public sealed class ChargeOutcomeUnknownException(string message, Exception? inner = null)
     : TransientException(message, inner);

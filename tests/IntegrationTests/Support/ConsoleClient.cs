@@ -23,6 +23,16 @@ static class ConsoleClient
         return status;
     }
 
+    /// <summary>Waits until the console has looked at everything this many times more.</summary>
+    public static async Task LooksAgain(this WebApplication console, int times)
+    {
+        for (var at = (await console.GetStatus()).At; times > 0; times--)
+        {
+            await Eventually.Is(async () => (await console.GetStatus()).At != at, () => "another look");
+            at = (await console.GetStatus()).At;
+        }
+    }
+
     public static Task<FailureGroup[]> GetGroups(this WebApplication console) => console.Read<FailureGroup[]>("api/failures");
 
     /// <summary>Waits until there is one group and it has this many open failures.</summary>

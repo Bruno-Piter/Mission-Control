@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text;
+using BillingWorker;
 using IntegrationTests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -67,6 +69,46 @@ public sealed class BillingTests
 
         await completed.Wait(1);
         Assert.Equal(new LedgerTotals(Calls: 2, Charged: 1, doubleCharges), sandbox.Ledger);
+    }
+
+    [Fact]
+    public async Task An_answer_that_takes_too_long_is_asked_for_again_with_the_same_key()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var completed = await sandbox.Subscribe<BillingCompleted>();
+        var wire = sandbox.WireToProvider();
+        var billing = await sandbox.StartBilling(provider: wire);
+
+        wire.Lag = TimeSpan.FromSeconds(10);
+        await sandbox.Publish(AnOrder());
+        await Eventually.Is(async () => await Messages(billing) is ("Degraded", "ChargeOutcomeUnknownException"), () => "billing to give up on the answer");
+        Assert.Equal(1, sandbox.Ledger.Charged);
+        wire.Lag = TimeSpan.Zero;
+
+        await completed.Wait(1);
+        Assert.Equal((1, 0), (sandbox.Ledger.Charged, sandbox.Ledger.DoubleCharges));
+        Assert.Null(await sandbox.Depth(Failures));
+    }
+
+    [Fact]
+    public async Task When_the_wait_runs_out_the_failure_says_what_it_was_waiting_for()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling(builder =>
+        {
+            builder.Configuration["PaymentProvider:Url"] = Sandbox.Nowhere;
+            builder.Configuration["Retry:For"] = "00:00:00.400";
+            // Windows takes two seconds to say that nobody is listening on a port.
+            builder.Services.AddHttpClient(nameof(PaymentProvider), http => http.Timeout = TimeSpan.FromSeconds(10));
+        });
+
+        await sandbox.Publish(AnOrder());
+
+        await Eventually.Is(async () => await sandbox.Depth(Failures) == 1, () => "the message in the error queue");
+        var headers = (await sandbox.Take(Failures))!.BasicProperties.Headers!;
+        Assert.Equal(2, headers["MT-Fault-RetryCount"]);
+        // And not the SocketException at the bottom of it, which says nothing about billing.
+        Assert.Equal("BillingWorker.ProviderUnavailableException", Encoding.UTF8.GetString((byte[])headers["MT-Fault-ExceptionType"]!));
     }
 
     [Fact]

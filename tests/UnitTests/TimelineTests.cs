@@ -17,6 +17,8 @@ public class TimelineTests
         Assert.Equal(([], []), Lists(timeline.Follow([WorkerDown], Start)));
         Assert.Equal(([], []), Lists(timeline.Follow([WorkerDown], Start.AddSeconds(9))));
         Assert.Equal(([], []), Lists(timeline.Follow([], Start.AddSeconds(11))));
+        // The next restart does not count from this one.
+        Assert.Equal(([], []), Lists(timeline.Follow([WorkerDown], Start.AddHours(1))));
     }
 
     [Fact]

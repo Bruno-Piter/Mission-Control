@@ -89,11 +89,8 @@ public sealed class StatusTests
     public async Task What_came_and_went_while_its_own_database_was_away_is_in_the_history_afterwards()
     {
         await using var sandbox = await Sandbox.Create();
-        var orders = await sandbox.StartOrders();
-        await sandbox.StartBilling();
-        await sandbox.StartNotifier();
         var wire = sandbox.WireToDatabase();
-        var console = await sandbox.StartConsole(Hurry, database: wire);
+        var (orders, _, console) = await StartEverything(sandbox, database: wire);
 
         wire.Cut();
         Assert.Null((await console.Shows(ConditionKind.DatabaseDown)).Groups);
@@ -102,6 +99,8 @@ public sealed class StatusTests
         await console.Shows(ConditionKind.DatabaseDown, ConditionKind.Waiting);
         sandbox.Provider.Scenario = Scenario.Normal;
         await console.Shows(ConditionKind.DatabaseDown);
+        // Each look tries to write down what is still to be written, and fails.
+        await console.LooksAgain(4);
         wire.Restore();
 
         var past = (await console.Shows()).History!.Occurrences;
@@ -126,12 +125,19 @@ public sealed class StatusTests
         }
     }
 
-    static async Task<(WebApplication Orders, WebApplication Billing, WebApplication Console)> StartEverything(Sandbox sandbox)
+    static async Task<(WebApplication Orders, WebApplication Billing, WebApplication Console)> StartEverything(Sandbox sandbox, Wire? database = null)
     {
         var orders = await sandbox.StartOrders();
         var billing = await sandbox.StartBilling();
         await sandbox.StartNotifier();
-        return (orders, billing, await sandbox.StartConsole(Hurry));
+        var console = await sandbox.StartConsole(Hurry, database: database);
+
+        // Until the broker mentions them, they look disconnected, and this clock has no patience for that.
+        var management = console.Services.GetRequiredService<ManagementApi>();
+        await Eventually.Is(
+            async () => (await management.Queues(CancellationToken.None)).Count(queue => queue.Consumers > 0) >= Stage.All.Count,
+            () => "the broker to mention every consumer");
+        return (orders, billing, console);
     }
 
     static void Hurry(WebApplicationBuilder builder) => builder.Services.AddSingleton(Clock);
