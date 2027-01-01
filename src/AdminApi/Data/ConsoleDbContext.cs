@@ -51,16 +51,15 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
         """, cancel);
 
     /// <summary>
-    /// A resent message was processed. The row can still say open, if this process died after the
-    /// publish and before the commit: the message got there and only the note about it was lost.
+    /// Settles the failure of a resent message that was processed, even when it is still open
+    /// (this process died before saving the resend) or was discarded in the meantime. A later
+    /// resend is left alone, because its own result is still to come.
     /// </summary>
     public Task Close(Guid id, int timesResent, DateTimeOffset at, CancellationToken cancel) => Database.ExecuteSqlAsync(
         $"""
         WITH closed AS (
             UPDATE failures SET status = 'Done', times_resent = {timesResent}
-            WHERE id = {id} AND (
-                status = 'Resent' AND times_resent = {timesResent} OR
-                status = 'Open' AND times_resent < {timesResent})
+            WHERE id = {id} AND status <> 'Done' AND times_resent <= {timesResent}
             RETURNING id
         )
         INSERT INTO failure_events (failure_id, at, kind, times_resent)

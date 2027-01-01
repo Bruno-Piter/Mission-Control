@@ -99,6 +99,33 @@ public sealed class DiscardTests
         Assert.Equal(0, (await console.OnlyGroup(open: 1)).Resent);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_message_discarded_on_its_way_is_settled_once_it_is_processed(bool restored)
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.Subscribe<BillingCompleted>();
+        var billing = await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+        var group = await AGroupOfTwo(sandbox, console);
+        await billing.StopAsync();
+        await console.Finished(await console.Resend(group, limit: 1).Accepted());
+        var id = (await console.GetMessages(group)).Single(message => message.Status is FailureStatus.Resent).Id;
+        await console.Post($"api/failures/{id}/discard", new MessageDiscard(DiscardReason.SolvedElsewhere));
+        var discard = (await console.GetFailure(id)).Discard!.Id;
+        if (restored)
+            Assert.Equal(HttpStatusCode.NoContent, (await console.Post($"api/discards/{discard}/restore")).StatusCode);
+
+        sandbox.Provider.Scenario = Scenario.Normal;
+        await sandbox.StartBilling();
+
+        await Eventually.Is(async () => (await console.GetFailure(id)).Status is FailureStatus.Done, () => "the failure to be closed");
+        // There is nothing left to bring back.
+        Assert.Equal(HttpStatusCode.Conflict, (await console.Post($"api/discards/{discard}/restore")).StatusCode);
+        Assert.Equal(FailureStatus.Done, (await console.GetFailure(id)).Status);
+    }
+
     static async Task<FailureGroup> AGroupOfTwo(Sandbox sandbox, WebApplication console)
     {
         sandbox.Provider.Scenario = Scenario.ContractChanged;

@@ -69,13 +69,12 @@ public static class DiscardEndpoints
         var now = clock.GetUtcNow();
         var restored = await db.Database.ExecuteSqlAsync(
             $"""
-            WITH taken_back AS (
-                UPDATE discards SET restored_at = {now} WHERE id = {id} AND restored_at IS NULL
-                RETURNING id
-            ), restored AS (
+            WITH restored AS (
                 UPDATE failures SET status = 'Open', discard_id = NULL
-                FROM taken_back WHERE failures.discard_id = taken_back.id
-                RETURNING failures.id, failures.times_resent
+                WHERE discard_id = {id} AND status = 'Discarded'
+                RETURNING id, times_resent
+            ), taken_back AS (
+                UPDATE discards SET restored_at = {now} WHERE id = {id} AND EXISTS (SELECT FROM restored)
             )
             INSERT INTO failure_events (failure_id, at, kind, times_resent)
             SELECT id, {now}, 'Restored', times_resent FROM restored
