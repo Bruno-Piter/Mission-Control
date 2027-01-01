@@ -191,6 +191,12 @@ public class DiagnosisTests
         Assert.Equal(line.Accepted, line.Charged + line.Declined + line.Failing + line.Discarded + line.Waiting);
     }
 
+    [Fact]
+    public void Without_the_failures_nobody_can_say_which_orders_are_failing() =>
+        Assert.Equal(
+            new OrdersLine(32, 19, 1, Failing: null, Discarded: null, Waiting: null, 0),
+            OrdersLine.Of(Totals() with { Accepted = 32, Charged = 19, Declined = 1, Waiting = 12 }, failures: null));
+
     static Sample AllWell() => new(Now, Queues(), Services(), Totals(), Failures());
 
     static Sample Late() => AllWell() with { Orders = Totals() with { Waiting = 2, Overdue = [Order, Another] } };

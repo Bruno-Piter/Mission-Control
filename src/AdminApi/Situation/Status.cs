@@ -28,8 +28,11 @@ public sealed record Status(
 
 public sealed record StageStatus(string Service, string Queue, bool Alive, int? Ready, int? InProgress, Wait? Waiting);
 
-/// <summary>Every accepted order in exactly one place.</summary>
-public sealed record OrdersLine(int Accepted, int Charged, int Declined, int Failing, int Discarded, int Waiting, int EventsToSend)
+/// <summary>
+/// Every accepted order in exactly one place. Without the failures there is no telling which of the
+/// orders with no result are failing and which are only waiting.
+/// </summary>
+public sealed record OrdersLine(int Accepted, int Charged, int Declined, int? Failing, int? Discarded, int? Waiting, int EventsToSend)
 {
     /// <summary>
     /// Two services answer at slightly different moments, so an order can be charged in one answer
@@ -37,8 +40,11 @@ public sealed record OrdersLine(int Accepted, int Charged, int Declined, int Fai
     /// </summary>
     public static OrdersLine Of(OrderTotals orders, StoredFailures? failures)
     {
-        var failing = Math.Min(failures?.OrdersFailing ?? 0, orders.Waiting);
-        var discarded = Math.Min(failures?.OrdersDiscarded ?? 0, orders.Waiting - failing);
+        if (failures is null)
+            return new OrdersLine(orders.Accepted, orders.Charged, orders.Declined, null, null, null, orders.EventsToSend);
+
+        var failing = Math.Min(failures.OrdersFailing, orders.Waiting);
+        var discarded = Math.Min(failures.OrdersDiscarded, orders.Waiting - failing);
         return new OrdersLine(
             orders.Accepted, orders.Charged, orders.Declined, failing, discarded, orders.Waiting - failing - discarded, orders.EventsToSend);
     }

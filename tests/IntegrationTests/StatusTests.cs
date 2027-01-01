@@ -149,7 +149,9 @@ public sealed class StatusTests
         var (orders, _, console) = await StartEverything(sandbox, database: wire);
 
         wire.Cut();
-        Assert.Null((await console.Shows(ConditionKind.DatabaseDown)).Groups);
+        var blind = await console.Shows(ConditionKind.DatabaseDown);
+        Assert.Null(blind.Groups);
+        Assert.Equal(new OrdersLine(0, 0, 0, Failing: null, Discarded: null, Waiting: null, 0), blind.Orders);
         sandbox.Provider.Scenario = Scenario.Offline;
         await PutOrders(1, orders);
         await console.Shows(ConditionKind.DatabaseDown, ConditionKind.Waiting);
