@@ -28,8 +28,6 @@ front/.DS_Store
 .DS_Store
 Thumbs.db
 
-*.db
 *.pfx
-
 
 **/.env
