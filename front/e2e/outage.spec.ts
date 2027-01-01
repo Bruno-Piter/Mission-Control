@@ -22,11 +22,11 @@ test("the page finds the console again after it was away", async ({ console }) =
 test("a worker killed while charging comes back, finishes the job and charges nobody twice", async ({ console }) => {
   await console.open();
   const before = await console.orders();
-  const charges = await console.ledger();
+  const ledger = await console.ledger();
 
   // The provider has the money of the first orders, and nobody on this side knows it yet.
   await console.simulate("Cobrou, mas a resposta se perdeu");
-  await expect.poll(async () => (await console.ledger()).charges).toBeGreaterThan(charges.charges);
+  await expect.poll(async () => (await console.ledger()).charges).toBeGreaterThan(ledger.charges);
   run("docker compose kill billing-worker");
   await console.simulate("Provedor normal");
   await expect(console.headline).toHaveText("billing-worker está fora do ar.");
@@ -39,7 +39,7 @@ test("a worker killed while charging comes back, finishes the job and charges no
     charged: before.charged + 11,
     declined: before.declined + 1,
   });
-  expect(await console.ledger()).toMatchObject({ charges: charges.charges + 11, twice: 0 });
+  await expect.poll(() => console.ledger()).toMatchObject({ charges: ledger.charges + 11, twice: 0 });
 });
 
 test("orders keep coming in while the broker is dead, and are charged once it is back", async ({ console, page }) => {

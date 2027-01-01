@@ -7,6 +7,7 @@ test("an incident, from the first failure to the last order", async ({ console, 
   await console.open();
   await console.expectAccessible();
   const before = await console.orders();
+  const ledger = await console.ledger();
 
   await test.step("the provider changes its answer: twelve failures, one row", async () => {
     await console.simulate("Provedor mudou a resposta");
@@ -43,7 +44,9 @@ test("an incident, from the first failure to the last order", async ({ console, 
       charged: before.charged + 11,
       declined: before.declined + 1,
     });
-    await expect(console.simulation).toContainText("nenhuma em dobro");
+    // The twelve that failed, one before the fix, one after it and the other eleven.
+    const calls = ledger.calls + 25;
+    await expect.poll(() => console.ledger()).toEqual({ calls, charges: ledger.charges + 11, twice: 0 });
   });
 
   await test.step("one of the orders tells all of it, and so does its trace", async () => {

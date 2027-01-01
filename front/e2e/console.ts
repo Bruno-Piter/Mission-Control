@@ -43,7 +43,11 @@ export class Console {
   /** "Extrato do provedor: 25 chamadas, 11 cobranças, nenhuma em dobro" */
   async ledger() {
     const line = await this.simulation.getByText(/^Extrato do provedor/).innerText();
-    return { charges: read(line, /(\S+) cobrança/), twice: read(line, /(\S+) em dobro/) };
+    return {
+      calls: read(line, /(\S+) chamada/),
+      charges: read(line, /(\S+) cobrança/),
+      twice: read(line, /(\S+) em dobro/),
+    };
   }
 
   async expectAccessible() {
