@@ -1,0 +1,7 @@
+*
+!src
+!.editorconfig
+!global.json
+!Directory.*.props
+**/bin
+**/obj

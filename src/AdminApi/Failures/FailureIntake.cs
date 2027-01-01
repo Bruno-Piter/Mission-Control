@@ -18,16 +18,20 @@ public sealed partial class FailureIntake(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(LookForQueuesEvery);
+        string? reason = null;
         do
         {
             try
             {
                 await using var connection = await broker.Connect("failure-intake", stoppingToken);
+                reason = null;
                 await ReadWhileOpen(connection, timer, stoppingToken);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                NotReading(exception.Message);
+                // Said once, and not at every attempt of a long outage.
+                if (exception.Message != reason)
+                    NotReading(reason = exception.Message);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

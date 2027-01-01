@@ -42,7 +42,7 @@ flowchart LR
 - **EF Core + PostgreSQL** (idempotência por `OrderId`)
 - **OpenTelemetry** → **Jaeger**
 - **React 19 + TypeScript + Vite + TanStack Query** (console), com CSS Modules
-- **Docker Compose** (RabbitMQ + PostgreSQL + Jaeger)
+- **Docker Compose** com os cinco serviços, o console, RabbitMQ, PostgreSQL e Jaeger
 
 ## 🗂️ Estrutura (resumo) 🗂️
 
@@ -56,75 +56,42 @@ Mission-Control/
     NotifierWorker/
     AdminApi/                       # falhas guardadas, reenvio, filas
     Shared.Contracts/               # eventos: OrderCreated, BillingCompleted
+    PaymentSimulator/               # o provedor de pagamento, de mentira
+    ServiceDefaults/                # telemetria, health e barramento de todos
   front/                            # console de plantão
+  Dockerfile                        # as cinco imagens .NET
 ```
 
-## ✅ Pré-requisitos ✅
+## Como rodar
 
-- **.NET 10 SDK**
-- **Node 24.15+** e **npm**
-- **Docker Desktop** em execução
+Só precisa de Docker.
 
-## 🚀 Subir infraestrutura 🚀
-
-```powershell
-cd C:\...\Mission-Control
-docker compose up -d
-# RabbitMQ UI: http://localhost:15672  (mission/mission)
-# Jaeger UI:   http://localhost:16686
+```
+docker compose up --build --wait
 ```
 
-## ▶️ Executar serviços (.NET) — 5 terminais ▶️
+| | |
+|---|---|
+| Console | http://localhost:8080 |
+| Traces (Jaeger) | http://localhost:16686 |
+| RabbitMQ | http://localhost:15672, `mission` / `mission` |
+| OrderApi | http://localhost:8081 |
 
-> Ajuste o caminho base se necessário. Rode cada bloco em um **PowerShell** separado.
+As portas só respondem nesta máquina. `docker compose down` para tudo, e com `-v` apaga também os dados.
 
-**(A) Order API – porta 5000**
-```powershell
-cd C:\...\Mission-Control
-$env:ASPNETCORE_URLS="http://localhost:5000"
-$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-dotnet run --project .\src\OrderApi\OrderApi.csproj
+Para mexer no código, com .NET 10 e Node 24.15 ou mais novo, suba só a infraestrutura e rode o resto em terminais separados:
+
+```
+docker compose up -d rabbitmq postgres jaeger
+dotnet run --project src/PaymentSimulator
+dotnet run --project src/OrderApi
+dotnet run --project src/BillingWorker
+dotnet run --project src/NotifierWorker
+dotnet run --project src/AdminApi
+cd front && npm ci && npm run dev
 ```
 
-**(B) BillingWorker**
-```powershell
-cd C:\...\Mission-Control
-$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-dotnet run --project .\src\BillingWorker\BillingWorker.csproj
-```
-
-**(C) NotifierWorker**
-```powershell
-cd C:\...\Mission-Control
-$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-dotnet run --project .\src\NotifierWorker\NotifierWorker.csproj
-```
-
-**(D) PaymentSimulator – porta 5030**
-```powershell
-cd C:\...\Mission-Control
-dotnet run --project .\src\PaymentSimulator\PaymentSimulator.csproj
-```
-
-**(E) AdminApi – porta 5080**
-```powershell
-cd C:\...\Mission-Control
-$env:ASPNETCORE_URLS="http://localhost:5080"
-$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
-$env:RABBITMQ__USERNAME="mission"
-$env:RABBITMQ__PASSWORD="mission"
-dotnet run --project .\src\AdminApi\AdminApi.csproj
-```
-
-## 🖥️ Console 🖥️
-
-```powershell
-cd C:\...\Mission-Control\front
-npm install
-npm run dev
-# http://localhost:5173
-```
-Ele só fala com a AdminApi, pelo mesmo endereço (o Vite repassa `/api` para a porta 5080).
+Nesse modo o console fica em http://localhost:5173 e a OrderApi na porta 5000.
 
 ## 🧪 Testes 🧪
 
@@ -138,8 +105,8 @@ Quem chama escolhe o id. Repetir o envio devolve o mesmo pedido; o mesmo id com 
 ```powershell
 $id = [guid]::NewGuid()
 $pedido = @{ customerId="CUST-001"; amount=123.45; paymentMethod="card" } | ConvertTo-Json
-1..2 | ForEach-Object { Invoke-RestMethod -Method PUT -Uri http://localhost:5000/orders/$id -Body $pedido -ContentType "application/json" }
-Invoke-RestMethod http://localhost:5000/orders/$id
+1..2 | ForEach-Object { Invoke-RestMethod -Method PUT -Uri http://localhost:8081/orders/$id -Body $pedido -ContentType "application/json" }
+Invoke-RestMethod http://localhost:8081/orders/$id
 ```
 
 ### 3) Falha e reenvio
@@ -169,23 +136,6 @@ Cada pedido termina no mesmo trace em que começou, e o extrato do provedor, na 
   - `POST /api/discards` e `POST /api/failures/{id}/discard` → tira da tela com um motivo; `POST /api/discards/{id}/restore` traz de volta
   - `GET /api/orders/{id}` → a história do pedido: o que o `order-api` sabe dele junto com as falhas guardadas aqui
   - `GET` e `POST /api/simulation` → só existem com `Services:PaymentSimulator` configurado: `{ "scenario": "contractChanged" }`, `offline`, `lostAnswer` ou `normal`
-
-## 🌱 Variáveis de ambiente (resumo) 🌱
-
-| Serviço        | Variáveis                                                                                           |
-|----------------|------------------------------------------------------------------------------------------------------|
-| OrderApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`) |
-| BillingWorker  | `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
-| NotifierWorker | `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
-| AdminApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, `RABBITMQ__USERNAME`, `RABBITMQ__PASSWORD`, `RABBITMQ__MANAGEMENT` |
-
-## 🧯 Troubleshooting 🧯
-
-- **`npm i` ENOENT** → rode dentro de `front\` (onde existe `package.json`).
-- **RabbitMQ indisponível** → `docker compose up -d` e aguarde uns 15s.
-- **"O RabbitMQ não responde"** com ele no ar → confira `RABBITMQ__USERNAME/PASSWORD` (mission/mission).
-- **Jaeger vazio** → confira `OTEL_EXPORTER_OTLP_ENDPOINT` em **todas** as apps.
-- **Portas ocupadas** → altere `ASPNETCORE_URLS` ou encerre processos que usam 5000/5080.
 
 ## 🛣️ Roadmap 🛣️
 

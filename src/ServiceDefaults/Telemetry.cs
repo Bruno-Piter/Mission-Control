@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
@@ -12,6 +13,10 @@ public static class Telemetry
     /// <param name="polled">A path that is read all the time. It gets no traces.</param>
     public static void AddTelemetry(this WebApplicationBuilder builder, string service, string polled = "/health")
     {
+        // The console asks every second and shows the answer. Here it would be a stack trace a second
+        // for as long as the broker is away.
+        builder.Logging.AddFilter("Microsoft.Extensions.Diagnostics.HealthChecks", LogLevel.None);
+
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(service))
             .WithTracing(tracing =>
