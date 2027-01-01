@@ -47,9 +47,10 @@ public sealed class Wire : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        Cut();
-        _listener.Stop();
+        // First, because a connection may have just come in, and the loop would go back to a closed listener.
         await _accepting;
+        _listener.Stop();
+        Cut();
         _stop.Dispose();
     }
 
