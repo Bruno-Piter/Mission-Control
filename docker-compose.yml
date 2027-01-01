@@ -4,12 +4,15 @@
 #   traces     http://localhost:16686
 #   broker     http://localhost:15672   (mission / mission)
 #
-# Every port is bound to this machine only: nothing here asks for a login.
+# Every port is bound to this machine only. The console and the traces have no login, and the
+# password of the broker and of the database is in this file.
 
 name: mission-control
 
 x-shared: &shared
   OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+  # Otherwise the database driver tries Kerberos first, and the image has no library for it.
+  PGGSSENCMODE: disable
   RabbitMQ__Host: rabbitmq
   RabbitMQ__Username: mission
   RabbitMQ__Password: mission
@@ -93,8 +96,9 @@ services:
       RABBITMQ_DEFAULT_PASS: mission
     volumes: ["rabbitmq:/var/lib/rabbitmq"]
     healthcheck:
-      # "ping" already answers before anybody can connect.
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      # The probe runs as root. If it came before the broker it would create the cookie that both
+      # use, and the broker could not read it. And "ping" answers before anybody can connect.
+      test: ["CMD-SHELL", "test -f /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_connectivity"]
       interval: 10s
       timeout: 10s
       start_period: 60s
