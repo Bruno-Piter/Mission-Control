@@ -41,7 +41,7 @@ export function SimulationBar() {
         ) : (
           <p>
             {simulation.ledger.calls === 0
-              ? "Não faz parte do console. Cada cenário envia 12 pedidos."
+              ? "Não faz parte do console. Os três primeiros enviam 12 pedidos; o último só conserta o provedor."
               : scenarios[simulation.scenario].effect}
           </p>
         )}

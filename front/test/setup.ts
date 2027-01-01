@@ -16,7 +16,7 @@ afterEach(() => {
 
 afterAll(() => server.close());
 
-// jsdom has the elements and not what they do.
+// In jsdom these exist and do nothing.
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };

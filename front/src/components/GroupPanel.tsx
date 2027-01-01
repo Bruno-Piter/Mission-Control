@@ -13,7 +13,7 @@ import {
 } from "../api";
 import { guidance, refusal } from "../text/errors";
 import { clock, count, isAfter, money, shortId } from "../text/format";
-import { outcome } from "../text/resends";
+import { outcome, progress } from "../text/resends";
 import { useAction } from "../useAction";
 import { go } from "../usePlace";
 import { DiscardButton } from "./DiscardButton";
@@ -168,9 +168,7 @@ function Progress({ resend, lost }: { resend: Resend; lost: boolean }) {
 
   return (
     <div className={css.progress}>
-      <p id={resend.id}>
-        {sent} de {requested} devolvidas à fila
-      </p>
+      <p id={resend.id}>{progress(resend)}</p>
       <progress value={sent + refused + skipped} max={requested} aria-labelledby={resend.id} />
       <button type="button" disabled={lost || stop.isPending} onClick={() => stop.mutate()}>
         Parar

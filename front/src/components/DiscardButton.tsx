@@ -10,7 +10,7 @@ interface Props<Target> {
   discard: (target: Target, reason: DiscardReason) => void;
 }
 
-/** Asks for the reason and not for a confirmation, because a discard can be undone. */
+/** Only asks why. A discard can be undone, so there is nothing to confirm. */
 export function DiscardButton<Target>({ target, question, disabled, discard }: Props<Target>) {
   // As it was when the question was asked. What failed while the person was choosing stays out.
   const [asking, setAsking] = useState<Target>();

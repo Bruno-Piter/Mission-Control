@@ -1,5 +1,7 @@
 import type { Condition, ConditionKind, Occurrence, Severity, Status } from "../api";
 import { clock, count, duration, money } from "./format";
+import { contentOf, messages } from "./queues";
+import { progress } from "./resends";
 
 export const stageNames: Record<string, string> = {
   "order-api": "Pedidos",
@@ -12,23 +14,6 @@ export const severityNames: Record<Severity, string> = {
   caution: "Atenção",
   active: "Em curso",
 };
-
-type Content = [one: string, many: string, ending: "a" | "o"];
-
-/** What each queue carries, and how the words around it have to end. */
-const contents: Record<string, Content> = {
-  "orders-progress": ["atualização de pedido", "atualizações de pedido", "a"],
-  "billing-ordercreated": ["cobrança", "cobranças", "a"],
-  "notifier-billingcompleted": ["aviso", "avisos", "o"],
-};
-
-export const contentOf = (queue = ""): Content => contents[queue] ?? ["mensagem", "mensagens", "a"];
-
-/** "12 cobranças", "1 aviso". */
-export function messages(queue: string, amount: number) {
-  const [one, many] = contentOf(queue);
-  return count(amount, one, many);
-}
 
 /** Names a condition in the tab and in the history, where there is no room for a sentence. */
 export function label(kind: ConditionKind, subject: string, amount: number): string {
@@ -152,7 +137,10 @@ export function explain(condition: Condition, status: Status): Words {
     case "eventsNotSent":
       return {
         sentence: `${count(amount, "evento ainda não entrou", "eventos ainda não entraram")} na fila.`,
-        detail: "salvos junto com os pedidos; saem quando houver uma fila para receber",
+        detail:
+          amount === 1
+            ? "salvo junto com o pedido; sai assim que o RabbitMQ aceitar"
+            : "salvos junto com os pedidos; saem assim que o RabbitMQ aceitar",
       };
 
     case "resending":
@@ -172,7 +160,7 @@ export function stageState({ kind, count: amount, reason }: Condition): string {
     case "disconnected":
       return "não está lendo a fila";
     case "eventsNotSent":
-      return "sem fila para receber";
+      return "RabbitMQ ainda não aceitou";
     default:
       return `${amount} ${amount === 1 ? "falhou" : "falharam"}`;
   }
@@ -206,7 +194,7 @@ export const lasted = ({ startedAt, endedAt }: Occurrence) =>
 function resending(status: Status, amount: number): Words {
   const running = status.history?.resends.find((resend) => !resend.finishedAt);
   return running
-    ? { sentence: `${running.sent} de ${running.requested} devolvidas à fila.` }
+    ? { sentence: `${progress(running)}.` }
     : { sentence: `${count(amount, "mensagem devolvida", "mensagens devolvidas")} à fila, sem resultado ainda.` };
 }
 

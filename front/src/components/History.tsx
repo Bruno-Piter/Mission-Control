@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { type Discard, restoreDiscard, type Severity, type Status } from "../api";
-import { label, lasted, messages } from "../text/conditions";
+import { label, lasted } from "../text/conditions";
 import { discardReasons, refusal } from "../text/errors";
 import { clock } from "../text/format";
+import { messages } from "../text/queues";
 import { outcome } from "../text/resends";
 import { useAction } from "../useAction";
 import css from "./History.module.css";
@@ -30,7 +31,7 @@ export function History({ status, lost }: { status: Status; lost: boolean }) {
     ...resends.map((resend) => ({
       key: resend.id,
       at: resend.requestedAt,
-      text: `Reenvio de ${messages(resend.queue, resend.requested)}: ${outcome(resend) || "nenhuma saiu ainda"}.`,
+      text: `Reenvio de ${messages(resend.queue, resend.requested)}: ${outcome(resend) || "nada saiu ainda"}.`,
     })),
     ...discards.map((discard) => ({
       key: discard.id,

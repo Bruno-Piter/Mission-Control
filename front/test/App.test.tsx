@@ -120,7 +120,7 @@ test("warns before sending everything when the last try failed again", async () 
 
 test.each([
   [409, "A situação mudou desde a última leitura."],
-  ["silence", "O console não confirmou o pedido, e ele pode ter sido registrado."],
+  ["silence", "O console não confirmou a ação, e ela pode ter sido registrada."],
 ] as const)("when the answer is %s, says what is known", async (answer, text) => {
   const { console, user } = await open(new FakeConsole(failingStatus));
   console.answers = answer;
@@ -137,11 +137,11 @@ test("a group that was settled stays on the screen until the person closes it", 
 
   await change(console, calmStatus);
   await waitFor(() => expect(headline()).toHaveTextContent("Nada a fazer."));
-  expect(screen.getByText("resolvido")).toBeVisible();
+  expect(screen.getByText("sem falhas abertas")).toBeVisible();
   expect(screen.getByText("Nenhuma falha aberta neste grupo.")).toBeVisible();
 
   await user.click(button("Fechar"));
-  expect(screen.queryByText("resolvido")).not.toBeInTheDocument();
+  expect(screen.queryByText("sem falhas abertas")).not.toBeInTheDocument();
   expect(window.location.search).toBe("");
 });
 
@@ -225,7 +225,7 @@ test("from a message to its whole order and back, with the focus going along", a
   const { user } = await open(console);
 
   await user.click(await screen.findByRole("button", { name: "Ver o pedido inteiro" }));
-  expect(await detail().findByText(/cliente-07/)).toHaveTextContent("ainda não cobrado");
+  expect(await detail().findByText(/cliente-07/)).toHaveTextContent("aceito, sem resultado da cobrança");
   expect(lines()[0]).toBe("14:02:10 Pedido aceito");
   expect(screen.getByRole("link", { name: "Abrir o trace no Jaeger" })).toHaveAttribute("href", anOrder.trace);
   expect(screen.queryByRole("button", { name: "Ver a falha" })).not.toBeInTheDocument();

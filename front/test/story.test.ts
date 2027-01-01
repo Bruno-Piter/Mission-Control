@@ -7,7 +7,9 @@ const tell = (...events: Parameters<typeof anEvent>[]) =>
 
 test("each message that failed counts its own times", () => {
   const charge = { failure: aFailure };
-  const notice = { failure: { id: "failure-2", queue: "notifier-billingcompleted", errorType: "NpgsqlException" } };
+  const notice = {
+    failure: { id: "failure-2", queue: "notifier-billingcompleted", errorType: "DatabaseUnavailableException" },
+  };
 
   expect(
     tell(
@@ -31,6 +33,13 @@ test("each message that failed counts its own times", () => {
     "Aviso falhou",
     "Aviso devolvido à fila",
     "Cliente avisado",
+  ]);
+});
+
+test("a refusal is told in words, and with the code of the provider when there are none for it", () => {
+  expect(tell(["declined", { detail: "insufficient_funds" }], ["declined", { detail: "lost_card" }])).toEqual([
+    "Recusado pelo provedor: saldo insuficiente",
+    "Recusado pelo provedor: lost_card",
   ]);
 });
 

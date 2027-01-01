@@ -1,13 +1,18 @@
 import type { DiscardReason, OrderEvent, OrderStory } from "../api";
-import { contentOf } from "./conditions";
 import { discardReasons } from "./errors";
+import { contentOf } from "./queues";
 
 export const standing: Record<OrderStory["status"], string> = {
-  accepted: "ainda não cobrado",
+  accepted: "aceito, sem resultado da cobrança",
   charged: "cobrado, cliente ainda não avisado",
   declined: "recusado",
   notified: "cobrado, cliente avisado",
   inconsistent: "cobrado e recusado ao mesmo tempo",
+};
+
+const refusals: Record<string, string> = {
+  insufficient_funds: "saldo insuficiente",
+  unknown: "sem motivo informado",
 };
 
 export function story(events: OrderEvent[]) {
@@ -31,7 +36,7 @@ function line({ kind, detail, failure }: OrderEvent, failures: number) {
     case "charged":
       return "Cobrado";
     case "declined":
-      return `Recusado pelo provedor: ${detail}`;
+      return `Recusado pelo provedor: ${refusals[detail ?? "unknown"] ?? detail}`;
     case "notified":
       return "Cliente avisado";
     case "failed":

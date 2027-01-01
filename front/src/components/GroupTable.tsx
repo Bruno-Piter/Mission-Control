@@ -54,7 +54,7 @@ export function GroupTable({ groups, selected, now }: Props) {
               <Name of={settled} />
               <code translate="no">{settled.queue}</code>
             </th>
-            <td colSpan={4}>resolvido</td>
+            <td colSpan={4}>sem falhas abertas</td>
           </tr>
         )}
       </tbody>

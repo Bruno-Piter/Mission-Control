@@ -26,7 +26,7 @@ export function ResendDialog({ group, last, now, confirm, close }: Props) {
         Reenviar {amount} para <span translate="no">{group.queue}</span>?
       </h2>
       {group.amount > 0 && <p>Somam {money(group.amount)}.</p>}
-      <p>{consequences(group)}</p>
+      <p>{consequences(group, now)}</p>
       {last && last.failedAgain > 0 && (
         <p className={css.warning}>
           O último reenvio, das {clock(last.requestedAt, now)}, voltou a falhar. Se nada mudou desde então, estas também
@@ -40,7 +40,7 @@ export function ResendDialog({ group, last, now, confirm, close }: Props) {
           type="button"
           className="main"
           onClick={() => {
-            // Closed by the browser and not just taken off the page, so the focus goes back to where it was.
+            // Only the browser closing it gives the focus back to where it was.
             dialog.current?.close();
             confirm();
           }}
