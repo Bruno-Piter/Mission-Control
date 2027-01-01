@@ -1,6 +1,8 @@
 using System.Text;
 using AdminApi.Data;
 using IntegrationTests.Support;
+using MassTransit;
+using Microsoft.Extensions.DependencyInjection;
 using PaymentSimulator;
 using Shared.Contracts;
 
@@ -98,7 +100,9 @@ public sealed class FailureIntakeTests
         var wire = sandbox.WireToBroker();
         wire.Cut();
 
-        var console = await sandbox.StartConsole(broker: wire);
+        var console = await sandbox.StartConsole(
+            builder => builder.Services.Configure<MassTransitHostOptions>(host => host.WaitUntilStarted = false),
+            broker: wire);
 
         Assert.Empty(await console.GetGroups());
     }

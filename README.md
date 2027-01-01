@@ -59,7 +59,7 @@ Mission-Control/
     BillingWorker/
       Data/BillingDbContext.cs      # tabela charges (uma linha por pedido)
     NotifierWorker/
-    AdminApi/                       # /health, /queues, /dlq/replay
+    AdminApi/                       # falhas guardadas, reenvio, filas
     Shared.Contracts/               # eventos: OrderCreated, BillingCompleted
   front/                            # Vite/React dashboard
 ```
@@ -170,19 +170,18 @@ $pedido = @{ customerId="CUST-001"; amount=123.45; paymentMethod="card" } | Conv
 Invoke-RestMethod http://localhost:5000/orders/$id
 ```
 
-### 3) DLQ + Replay (simulação de falha)
-**No `OrderCreatedConsumer.Consume`**, simule falha quando `amount == 13.37`:
-```csharp
-if (msg.Amount == 13.37m)
-    throw new InvalidOperationException("Simulated billing failure for test");
+### 3) Falha e reenvio
+O provedor de pagamento é um simulador e muda de comportamento sem reiniciar nada. Aqui ele passa a responder num formato que o worker não conhece:
+```powershell
+Invoke-RestMethod -Method PUT http://localhost:5030/simulation -Body '{"scenario":"ContractChanged"}' -ContentType "application/json"
 ```
-Reinicie o worker e crie pedido com `amount=13.37`.  
-A mensagem cai em **`billing-ordercreated_error`** (DLQ).
-
-Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
-- Queue: `billing-ordercreated_error`
-- Count: `10`
-- Clique **Reenviar** → mensagem será reprocessada com sucesso.
+Crie um pedido. A cobrança falha na primeira tentativa, sai da fila de erro e fica guardada no console. Volte o cenário para `Normal` e reenvie:
+```powershell
+$grupo = (Invoke-RestMethod http://localhost:5080/api/failures)[0]
+$falha = (Invoke-RestMethod "http://localhost:5080/api/failures/messages?queue=$($grupo.queue)&errorType=$($grupo.errorType)").messages[0]
+Invoke-RestMethod -Method POST http://localhost:5080/api/failures/$($falha.id)/resend
+```
+O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mostra uma cobrança só.
 
 ## 🔌 Endpoints úteis
 
@@ -194,6 +193,7 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
 - **AdminApi**
   - `GET /api/failures` → falhas em aberto, agrupadas por fila e tipo de erro
   - `GET /api/failures/{id}` → a mensagem, o erro e o que já aconteceu com ela
+  - `POST /api/failures/{id}/resend` → devolve a mensagem à fila de onde ela veio
   - `GET /queues` → filas (via RabbitMQ Management API)
 
 ## 🌱 Variáveis de ambiente (resumo) 🌱

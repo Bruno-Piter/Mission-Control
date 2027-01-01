@@ -119,6 +119,21 @@ public sealed class Sandbox : IAsyncDisposable
         }
     }
 
+    /// <summary>Takes the next message out of a queue, as it is on the wire.</summary>
+    public async Task<BasicGetResult?> Take(string queue)
+    {
+        await using var connection = await Connect();
+        await using var channel = await connection.CreateChannelAsync();
+        return await channel.BasicGetAsync(queue, autoAck: true);
+    }
+
+    public async Task Delete(string queue)
+    {
+        await using var connection = await Connect();
+        await using var channel = await connection.CreateChannelAsync();
+        await channel.QueueDeleteAsync(queue);
+    }
+
     public async Task<T> Scalar<T>(string database, string sql)
     {
         await using var connection = new NpgsqlConnection(ConnectionString($"{_name}-{database}", null));

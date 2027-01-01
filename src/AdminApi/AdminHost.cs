@@ -3,7 +3,9 @@ using System.Text.Json.Serialization;
 using AdminApi.Broker;
 using AdminApi.Data;
 using AdminApi.Failures;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using AdminApi.Resending;
+using MassTransit;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using ServiceDefaults;
 
 namespace AdminApi;
@@ -16,12 +18,18 @@ public static class AdminHost
 
         builder.AddTelemetry("admin-api");
         builder.AddPostgres<ConsoleDbContext>();
-        builder.AddRabbitMqOptions();
-        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.AddMessaging("console-reprocessed", bus =>
+        {
+            bus.AddConsumer<ReprocessedConsumer>();
+
+            // The console keeps answering without the broker, because it has to say that the broker is away.
+            bus.ConfigureHealthCheckOptions(health => health.MinimalFailureStatus = HealthStatus.Degraded);
+        });
         builder.Services.AddSingleton<BrokerConnections>();
+        builder.Services.AddSingleton<QueueWriter>();
+        builder.Services.AddScoped<Resender>();
         builder.Services.AddLongLivedHttpClient<ManagementApi>();
         builder.Services.AddHostedService<FailureIntake>();
-        builder.Services.AddHealthChecks();
         builder.Services.AddProblemDetails();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
