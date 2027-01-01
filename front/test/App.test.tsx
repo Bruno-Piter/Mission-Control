@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
-import type { OrdersLine, Status } from "../src/api";
+import type { DiscardReason, OrdersLine, Status } from "../src/api";
+import { Boundary } from "../src/components/Boundary";
 import { createQueryClient } from "../src/queryClient";
 import { FakeConsole } from "./fakeConsole";
 import {
@@ -528,6 +529,37 @@ test.each([
   await user.click(button(name));
 
   expect(console.asked.at(-1)?.path).toBe("/api/discards/discard-1/restore");
+});
+
+test("a discard for a reason that this page does not know yet does not take the page down", async () => {
+  const discards = [aDiscard({ errorType: "another", reason: "handledByPhone" as DiscardReason })];
+  await open(new FakeConsole({ ...failingStatus, history: { occurrences: [], resends: [], discards } }));
+
+  expect(screen.getByText(/^Descarte de 12 cobranças: handledByPhone\./)).toBeVisible();
+});
+
+test("a link to a message cannot ask the console for something else", async () => {
+  linkTo(`${groupLink}&message=../status`);
+  await open(new FakeConsole(failingStatus));
+
+  expect(await detail().findByText("O console não tem esta mensagem.")).toBeVisible();
+});
+
+const Undrawable = () => {
+  throw new Error("nobody expected this");
+};
+
+test("a page that could not be drawn says so, here and in the tab", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  render(
+    <Boundary>
+      <Undrawable />
+    </Boundary>,
+  );
+
+  expect(headline()).toHaveTextContent("Esta tela parou por um erro.");
+  expect(button("Tentar agora")).toBeVisible();
+  expect(document.title).toBe("Sem dados · Mission Control");
 });
 
 test.each([

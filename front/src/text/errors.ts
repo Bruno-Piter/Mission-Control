@@ -58,6 +58,9 @@ export const discardReasons: Record<DiscardReason, string> = {
   invalidMessage: "Mensagem inválida",
 };
 
+/** Inside a sentence. One that the console has and this page does not know yet is shown as it came. */
+export const whyDiscarded = (reason: DiscardReason) => discardReasons[reason]?.toLowerCase() ?? reason;
+
 /** Why an action did not go through. No answer is not the same as "it was not done". */
 export const refusal = (error: Error) =>
   error instanceof Conflict

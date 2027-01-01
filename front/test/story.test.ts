@@ -50,4 +50,5 @@ test("a decision about a message says what was decided and why", () => {
     "Mensagem descartada: dados de teste",
     "Mensagem restaurada",
   ]);
+  expect(tell(["discarded", { failure, detail: "handledByPhone" }])).toEqual(["Mensagem descartada: handledByPhone"]);
 });

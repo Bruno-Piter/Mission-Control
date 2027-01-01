@@ -187,7 +187,8 @@ export const getMessages = ({ queue, errorType }: GroupKey, signal: AbortSignal)
     signal,
   );
 
-export const getFailure = (id: string, signal: AbortSignal) => read<FailureDetail>(`/api/failures/${id}`, signal);
+export const getFailure = (id: string, signal: AbortSignal) =>
+  read<FailureDetail>(`/api/failures/${encodeURIComponent(id)}`, signal);
 
 export const getOrder = (id: string, signal: AbortSignal) =>
   read<OrderStory>(`/api/orders/${encodeURIComponent(id)}`, signal);

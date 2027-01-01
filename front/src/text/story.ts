@@ -1,5 +1,5 @@
 import type { DiscardReason, OrderEvent, OrderStory } from "../api";
-import { discardReasons } from "./errors";
+import { whyDiscarded } from "./errors";
 import { contentOf } from "./queues";
 
 export const standing: Record<OrderStory["status"], string> = {
@@ -46,7 +46,7 @@ function line({ kind, detail, failure }: OrderEvent, failures: number) {
     case "done":
       return `${what} concluíd${ending}`;
     case "discarded":
-      return `${what} descartad${ending}: ${discardReasons[detail as DiscardReason].toLowerCase()}`;
+      return `${what} descartad${ending}: ${whyDiscarded(detail as DiscardReason)}`;
     case "restored":
       return `${what} restaurad${ending}`;
   }
