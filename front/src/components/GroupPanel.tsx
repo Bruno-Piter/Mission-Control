@@ -13,7 +13,7 @@ import {
 } from "../api";
 import { guidance, refusal } from "../text/errors";
 import { clock, count, figure, isAfter, money, shortId } from "../text/format";
-import { progress, result } from "../text/resends";
+import { oldCharge, progress, result } from "../text/resends";
 import { useAction } from "../useAction";
 import { go, placeOf } from "../usePlace";
 import { Action } from "./Action";
@@ -116,8 +116,12 @@ function Actions({ group, last, status, lost }: ActionsProps) {
     resend.mutate({ of, limit });
   };
 
+  const warning = oldCharge(group.queue, group.firstFailedAt, status.at);
+
   return (
     <>
+      {/* Here and not only in the dialog, because a test with one goes out without any question. */}
+      {warning && <p className="warning">{warning}</p>}
       <div className={css.actions}>
         {group.open > 1 && (
           <Action className={tested ? "" : "main"} off={busy || brokerDown} onClick={() => send(group, 1)}>

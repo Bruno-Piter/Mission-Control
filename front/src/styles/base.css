@@ -124,6 +124,12 @@ button.link:hover:not([aria-disabled]) {
   position: absolute;
 }
 
+/* To be read before pressing what comes next. */
+.warning {
+  padding-left: 12px;
+  border-left: 2px solid var(--ink);
+}
+
 .aloud {
   position: absolute;
   clip-path: inset(50%);

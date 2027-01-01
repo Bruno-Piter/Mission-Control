@@ -600,6 +600,19 @@ test("a message is sent again only after it shows what became of the last time",
   expect(console.asked).toHaveLength(2);
 });
 
+test.each([
+  ["group", groupLink],
+  ["message", messageLink],
+])("the page of a %s says when a charge is too old to be sent again without looking", async (_, address) => {
+  const yesterday = at(14, 0, 0, 3);
+  const console = new FakeConsole({ ...failingStatus, groups: [aGroup({ firstFailedAt: yesterday })] });
+  console.failure = { ...aFailure, events: [{ at: yesterday, kind: "failed", detail: null }] };
+  linkTo(address);
+  await open(console);
+
+  expect(await detail().findByText(/^Cobrança com mais de um dia/)).toBeVisible();
+});
+
 test("a message is not sent again without the broker", async () => {
   const { console } = await openMessage();
   expect(isOff("Reenviar esta mensagem")).toBe(false);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { consequences, outcome, progress } from "../src/text/resends";
+import { consequences, oldCharge, outcome, progress } from "../src/text/resends";
 import { aGroup, aResend, at, now } from "./samples";
 
 const notices = { queue: "notifier-billingcompleted" };
@@ -31,9 +31,11 @@ test("while it runs, the words agree with the whole", () => {
 });
 
 test("a charge that failed days ago may be a new one for the provider", () => {
-  const check = "confira o extrato do provedor antes";
+  const { queue, firstFailedAt } = aGroup();
+  const yesterday = at(14, 0, 0, 3);
 
-  expect(consequences(aGroup(), now)).not.toContain(check);
-  expect(consequences(aGroup({ firstFailedAt: at(14, 0, 0, 3) }), now)).toContain(check);
-  expect(consequences(aGroup({ ...notices, firstFailedAt: at(14, 0, 0, 3) }), now)).not.toContain(check);
+  expect(oldCharge(queue, firstFailedAt, now)).toBeUndefined();
+  expect(oldCharge(queue, yesterday, now)).toMatch(/^Cobrança com mais de um dia/);
+  expect(oldCharge(notices.queue, yesterday, now)).toBeUndefined();
+  expect(consequences(aGroup({ firstFailedAt: yesterday }), now)).toContain("Confira o extrato dele antes");
 });

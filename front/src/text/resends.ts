@@ -33,16 +33,20 @@ export function outcome({ queue, sent, done, failedAgain, refused, skipped, stop
 export const result = (resend: Resend, now: string) =>
   `Reenvio pedido ${when(resend.requestedAt, now)}: ${outcome(resend)}.`;
 
+const CHARGES = "billing-ordercreated";
 const A_DAY = 24 * 60 * 60 * 1000;
 
-export function consequences({ queue, firstFailedAt }: FailureGroup, now: string) {
-  const charges = queue === "billing-ordercreated";
-  const old = Date.parse(now) - Date.parse(firstFailedAt) > A_DAY;
+/** The provider forgets the number of an order after a while, and would then charge it as a new one. */
+export const oldCharge = (queue: string, firstFailedAt: string, now: string) =>
+  queue === CHARGES && Date.parse(now) - Date.parse(firstFailedAt) > A_DAY
+    ? "Cobrança com mais de um dia: o provedor pode não reconhecer mais o número do pedido. Confira o extrato dele antes de reenviar."
+    : undefined;
 
+export function consequences({ queue, firstFailedAt }: FailureGroup, now: string) {
   return [
-    charges &&
+    queue === CHARGES &&
       "Se algum pedido já foi cobrado, o provedor não cobra de novo enquanto reconhecer o número dele, em geral por um dia.",
-    charges && old && "Aqui há falhas com mais de um dia: confira o extrato do provedor antes.",
+    oldCharge(queue, firstFailedAt, now),
     "Não dá para desfazer; dá para parar no meio.",
   ]
     .filter(Boolean)

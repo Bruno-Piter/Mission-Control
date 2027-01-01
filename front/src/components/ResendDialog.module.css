@@ -20,11 +20,6 @@
   margin-top: 12px;
 }
 
-.warning {
-  padding-left: 12px;
-  border-left: 2px solid var(--caution);
-}
-
 .dialog form {
   display: flex;
   justify-content: end;

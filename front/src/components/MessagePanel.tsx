@@ -11,7 +11,7 @@ import {
 } from "../api";
 import { refusal } from "../text/errors";
 import { money, shortId } from "../text/format";
-import { result } from "../text/resends";
+import { oldCharge, result } from "../text/resends";
 import { useAction } from "../useAction";
 import { placeOf } from "../usePlace";
 import { Action } from "./Action";
@@ -67,6 +67,7 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
   const busy = lost || resend.isPending || discard.isPending || leaving;
   // Only the error of the most recent action.
   const { error } = resend.submittedAt > discard.submittedAt ? resend : discard;
+  const warning = events[0] && oldCharge(failure.queue, events[0].at, status.at);
 
   return (
     <>
@@ -90,6 +91,7 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
         </Link>
       )}
 
+      {failure.status === "open" && warning && <p className="warning">{warning}</p>}
       {(failure.status === "open" || failure.status === "resent") && (
         <div className={css.actions}>
           {failure.status === "open" && (

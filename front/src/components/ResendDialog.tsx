@@ -31,7 +31,7 @@ export function ResendDialog({ group, last, now, off, confirm, close }: Props) {
       {group.amount > 0 && <p>Somam {money(group.amount)}.</p>}
       <p>{consequences(group, now)}</p>
       {last && last.failedAgain > 0 && (
-        <p className={css.warning}>
+        <p className="warning">
           O último reenvio, pedido {when(last.requestedAt, now)}, voltou a falhar. Se nada mudou desde então, estas
           também vão falhar.
         </p>
