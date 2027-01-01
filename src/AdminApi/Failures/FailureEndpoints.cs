@@ -53,15 +53,21 @@ public static class FailureEndpoints
 
     static async Task<IResult> Find(Guid id, ConsoleDbContext db, CancellationToken cancel)
     {
-        var failure = await db.Failures.AsNoTracking().Include(f => f.Events).SingleOrDefaultAsync(f => f.Id == id, cancel);
-        return failure is null
-            ? Results.NotFound()
-            : Results.Ok(new FailureDetail(
-                failure.Id, failure.Queue, failure.MessageKey, failure.MessageType, failure.OrderId, failure.Amount, failure.Status,
-                failure.ErrorType, failure.ErrorMessage, failure.StackTrace, failure.TraceId,
-                Readable(failure.Body),
-                JsonSerializer.Deserialize<Dictionary<string, string?>>(failure.Headers)!,
-                [.. failure.Events.OrderBy(e => e.Id).Select(e => new FailureEventView(e.At, e.Kind, e.Detail))]));
+        if (await db.Failures.AsNoTracking().Include(f => f.Events).SingleOrDefaultAsync(f => f.Id == id, cancel) is not { } failure)
+            return Results.NotFound();
+
+        var discard = failure.Status is not FailureStatus.Discarded ? null : await db.Discards
+            .Where(d => d.Id == failure.DiscardId)
+            .Select(d => new FailureDiscard(d.Id, db.Failures.Count(f => f.DiscardId == d.Id && f.Status == FailureStatus.Discarded), d.Reason))
+            .SingleAsync(cancel);
+
+        return Results.Ok(new FailureDetail(
+            failure.Id, failure.Queue, failure.MessageKey, failure.MessageType, failure.OrderId, failure.Amount, failure.Status,
+            failure.ErrorType, failure.ErrorMessage, failure.StackTrace, failure.TraceId,
+            Readable(failure.Body),
+            JsonSerializer.Deserialize<Dictionary<string, string?>>(failure.Headers)!,
+            [.. failure.Events.OrderBy(e => e.Id).Select(e => new FailureEventView(e.At, e.Kind, e.Detail))],
+            discard));
     }
 
     /// <summary>The message without its envelope when there is one. Otherwise whatever came, as text.</summary>
@@ -113,6 +119,11 @@ public sealed record FailureDetail(
     string? TraceId,
     string Body,
     IReadOnlyDictionary<string, string?> Headers,
-    IReadOnlyList<FailureEventView> Events);
+    IReadOnlyList<FailureEventView> Events,
+    FailureDiscard? Discard);
+
+/// <summary>The decision that took a message off the screen, while it holds.</summary>
+/// <param name="Count">How many messages come back if it is undone.</param>
+public sealed record FailureDiscard(Guid Id, int Count, DiscardReason Reason);
 
 public sealed record FailureEventView(DateTimeOffset At, FailureEventKind Kind, string? Detail);

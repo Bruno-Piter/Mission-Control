@@ -29,6 +29,8 @@ public sealed class DiscardTests
 
         Assert.Equal(2, discard.Count);
         Assert.Empty(await console.GetGroups());
+        // The way back is on the page of each message, however old the discard is.
+        Assert.Equal(new FailureDiscard(discard.Id, 2, DiscardReason.TestData), (await console.GetFailure(message)).Discard);
 
         Assert.Equal(HttpStatusCode.NoContent, (await console.Post($"api/discards/{discard.Id}/restore")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await console.Post($"api/discards/{discard.Id}/restore")).StatusCode);
