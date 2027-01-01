@@ -65,12 +65,13 @@ export function GroupPanel({ selected, opened, status, lost }: Props) {
       {group && group.open > 0 && (!resend || resend.finishedAt) && (
         <Actions group={group} last={resend} status={status} lost={lost} />
       )}
-      {resend?.finishedAt && <p className="result">{result(resend, status.at)}</p>}
-      {discardIsNews && (
-        <div className="result">
-          <Discarded discard={discard} now={status.at} lost={lost} />
-        </div>
-      )}
+      {/* Busy until there is a result for all of them, or each one of them would be read aloud. */}
+      <p role="status" className="result" aria-busy={resend && resend.sent > resend.done + resend.failedAgain}>
+        {resend?.finishedAt && result(resend, status.at)}
+      </p>
+      <div role="status" className="result">
+        {discardIsNews && <Discarded discard={discard} now={status.at} lost={lost} />}
+      </div>
 
       {group && <Messages group={group} now={status.at} />}
       {settled && opened && (

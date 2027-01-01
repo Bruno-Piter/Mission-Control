@@ -7,7 +7,7 @@ export class Console {
   readonly simulation: Locator;
 
   constructor(readonly page: Page) {
-    this.headline = page.getByRole("status");
+    this.headline = page.getByRole("heading", { level: 1 });
     this.detail = page.getByRole("region", { name: "Detalhe" });
     this.simulation = page.getByRole("region", { name: "Simulação" });
   }

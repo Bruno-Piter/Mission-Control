@@ -13,6 +13,8 @@ export interface Situation {
   order?: string;
   /** Short enough for a browser tab. */
   title: string;
+  /** Read aloud in place of a sentence that changes with every message that fails. */
+  spoken?: string;
 }
 
 export function situation(status: Status | undefined, lost: boolean): Situation {
@@ -56,5 +58,6 @@ export function situation(status: Status | undefined, lost: boolean): Situation 
     command,
     order: worst.order ?? undefined,
     title: `${severityNames[worst.severity]}: ${label(worst.kind, worst.subject, worst.count)}`,
+    spoken: `${severityNames[worst.severity]}: ${label(worst.kind, worst.subject)}.`,
   };
 }

@@ -13,18 +13,18 @@ interface Props {
 }
 
 export function Headline({ situation, status, retry }: Props) {
-  const { lamp, word, sentence, detail, command, order } = situation;
+  const { lamp, word, sentence, detail, command, order, spoken } = situation;
   const others = lamp === "lost" ? [] : (status?.conditions.slice(1) ?? []);
 
   return (
     <div className={css.headline}>
       <span className={`${css.lamp} ${css[lamp]}`}>{word}</span>
       <div className={css.what}>
-        {/* Read aloud when it changes, so the time that ticks every second stays out of it. */}
-        <div role="status">
-          <h1>{sentence}</h1>
-        </div>
+        <h1>{sentence}</h1>
         <p>{detail}</p>
+        <p role="status" className="aloud">
+          {spoken ?? sentence}
+        </p>
       </div>
       <div className={css.side}>
         {lamp === "lost" && (

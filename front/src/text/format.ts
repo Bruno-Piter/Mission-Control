@@ -35,8 +35,9 @@ export function duration(from: string, to: string) {
   return parts.filter(Boolean).join(" ");
 }
 
-export const count = (amount: number, one: string, many: string) =>
-  `${number.format(amount)} ${amount === 1 ? one : many}`;
+/** "12 cobranças", "1 cobrança", or only "cobranças" without an amount. */
+export const count = (amount: number | undefined, one: string, many: string) =>
+  amount === undefined ? many : `${number.format(amount)} ${amount === 1 ? one : many}`;
 
 /** Order ids start with the time they were created, so neighbours only differ at the end. */
 export const shortId = (id: string) => `…${id.slice(-8)}`;

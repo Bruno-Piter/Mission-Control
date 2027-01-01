@@ -26,6 +26,10 @@
   padding-bottom: 16px;
 }
 
+.lists:focus-visible {
+  outline-offset: -2px;
+}
+
 .heading {
   padding: 12px 16px 4px;
 }

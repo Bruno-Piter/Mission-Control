@@ -119,6 +119,16 @@ button.link:hover:not([aria-disabled]) {
   border-left: 2px solid var(--outline);
 }
 
+/* A screen reader only announces what comes into something that was already there. */
+.result:empty {
+  position: absolute;
+}
+
+.aloud {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

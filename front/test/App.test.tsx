@@ -35,7 +35,7 @@ async function open(console: FakeConsole) {
   return { console, user: userEvent.setup({ advanceTimers: vi.advanceTimersByTime }) };
 }
 
-const headline = () => screen.getByRole("status");
+const headline = () => screen.getByRole("heading", { level: 1 });
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const link = (name: string) => screen.getByRole("link", { name });
 /** One that is off still takes the focus, so it is not `disabled`. */
@@ -181,6 +181,68 @@ test("the row of a group that was settled stays in its place, and so does the fo
   expect(link("O provedor respondeu fora do contrato")).toHaveFocus();
 });
 
+test("closing a group takes the focus back to the lists", async () => {
+  const { console, user } = await open(new FakeConsole(failingStatus));
+  await user.click(link("O provedor respondeu fora do contrato"));
+  await change(console, calmStatus);
+
+  await user.click(await screen.findByRole("link", { name: "Fechar" }));
+
+  expect(screen.getByRole("region", { name: "Falhas e histórico" })).toHaveFocus();
+});
+
+test.each([
+  ["Parar", "Detalhe", { resends: [aResend({ finishedAt: null })] }, { resends: [aResend()] }],
+  [
+    "Restaurar todas",
+    "Falhas e histórico",
+    { discards: [aDiscard({ errorType: "another" })] },
+    { discards: [aDiscard({ errorType: "another", restoredAt: at(14, 6) })] },
+  ],
+])("when %s leaves the screen the focus stays close to it", async (name, region, before, after) => {
+  const nothing = { occurrences: [], resends: [], discards: [] };
+  const { console } = await open(new FakeConsole({ ...failingStatus, history: { ...nothing, ...before } }));
+  button(name).focus();
+
+  await change(console, { history: { ...nothing, ...after } });
+
+  await waitFor(() => expect(screen.getByRole("region", { name: region })).toHaveFocus());
+});
+
+test("a page that only opened takes the focus from nobody", async () => {
+  await open(new FakeConsole(failingStatus));
+  await seconds(3);
+
+  expect(document.body).toHaveFocus();
+});
+
+test("a screen reader hears of a problem once, however many messages fail", async () => {
+  const { console } = await open(new FakeConsole(calmStatus));
+  const aloud = screen.getAllByRole("status")[0];
+  expect(aloud).toHaveTextContent("Nada a fazer.");
+
+  await change(console, failingStatus);
+  await waitFor(() => expect(aloud).toHaveTextContent("Falha: cobranças falharam."));
+
+  await change(console, { conditions: [aCondition({ count: 16 })] });
+  await waitFor(() => expect(headline()).toHaveTextContent("16 cobranças falharam"));
+  expect(aloud).toHaveTextContent("Falha: cobranças falharam.");
+});
+
+test("a screen reader hears what came of a resend when all of it is known", async () => {
+  const { console } = await open(new FakeConsole(failingStatus));
+  const result = detail().getAllByRole("status")[0];
+  expect(result).toBeEmptyDOMElement();
+
+  await change(console, { history: { occurrences: [], discards: [], resends: [aResend({ done: 0 })] } });
+  await waitFor(() => expect(result).toHaveTextContent("1 sem resultado ainda"));
+  expect(result).toHaveAttribute("aria-busy", "true");
+
+  await change(console, { history: { occurrences: [], discards: [], resends: [aResend()] } });
+  await waitFor(() => expect(result).toHaveTextContent("1 concluída"));
+  expect(result).toHaveAttribute("aria-busy", "false");
+});
+
 test("the group that nobody chose stays the same until nothing is failing", async () => {
   const { console } = await open(new FakeConsole({ ...failingStatus, groups: [aGroup(), otherGroup] }));
   expect(detail().getByRole("heading", { name: "O provedor respondeu fora do contrato" })).toBeVisible();
@@ -273,6 +335,7 @@ test("a discard asks why, takes what was on screen and can be undone", async () 
   await screen.findByRole("button", { name: "Reenviar 16 mensagens" });
   const reasons = screen.getByRole("group", { name: "Por que descartar 12 mensagens?" });
   await user.click(within(reasons).getByRole("button", { name: "Dados de teste" }));
+  expect(button("Descartar")).toHaveFocus();
   expect(console.asked.at(-1)).toEqual({
     path: "/api/discards",
     body: expect.objectContaining({ reason: "testData", upTo: at(14, 2, 13) }),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import css from "./App.module.css";
 import type { FailureGroup, GroupKey, Status } from "./api";
 import { GroupPanel } from "./components/GroupPanel";
@@ -14,6 +14,7 @@ import { SimulationBar } from "./components/SimulationBar";
 import { Stages } from "./components/Stages";
 import { TopBar } from "./components/TopBar";
 import { situation } from "./text/situation";
+import { useFocus } from "./useFocus";
 import { type Place, usePlace } from "./usePlace";
 import { useStatus } from "./useStatus";
 import { useTab } from "./useTab";
@@ -28,21 +29,9 @@ export function App() {
   const shown = useShown(chosen, status?.groups);
   const opened = chosen !== undefined || place.order !== undefined;
 
+  const lists = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const pane = detail.current;
-    if (!pane) return;
-
-    // Whoever reads with the keyboard or a screen reader goes along when what they were on is gone,
-    // either replaced by the detail or, on a phone, covered by it. Otherwise nothing moves.
-    const { activeElement, body } = document;
-    const gone = activeElement === body || window.matchMedia("(max-width: 900px)").matches;
-    if (place.order || (place.queue && gone)) pane.focus({ preventScroll: true });
-
-    // Everything opens in the same box, which would still be scrolled to where the last one was left.
-    pane.scrollTop = 0;
-    if (pane.getBoundingClientRect().top < 0) pane.scrollIntoView();
-  }, [place]);
+  useFocus(place, lists, detail);
 
   return (
     <div className={css.screen} data-open={opened ? "" : undefined}>
@@ -54,7 +43,8 @@ export function App() {
           <OrdersLine orders={status?.orders} />
         </div>
         <div className={css.body}>
-          <div className={css.lists}>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, and with nothing failing there is no link in it to scroll it with */}
+          <section ref={lists} className={css.lists} tabIndex={0} aria-label="Falhas e histórico">
             {status && (
               <>
                 <h2 className={css.heading}>Falhas</h2>
@@ -67,7 +57,7 @@ export function App() {
                 <History status={status} lost={lost} />
               </>
             )}
-          </div>
+          </section>
           <section ref={detail} className={css.detail} tabIndex={-1} aria-label="Detalhe">
             {opened && (
               <Link to={{}} className={`link ${css.back}`}>

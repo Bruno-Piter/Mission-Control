@@ -114,7 +114,9 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
           />
         </div>
       )}
-      {stayed && <p className="result">{result(stayed, status.at)}</p>}
+      <p role="status" className="result">
+        {stayed && result(stayed, status.at)}
+      </p>
       {error && (
         <p role="alert" className="result">
           {refusal(error)}

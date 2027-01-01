@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DiscardReason } from "../api";
 import { discardReasons } from "../text/errors";
 import { Action } from "./Action";
@@ -15,10 +15,12 @@ interface Props<Target> {
 export function DiscardButton<Target>({ target, question, off, discard }: Props<Target>) {
   // As it was when the question was asked. What failed while the person was choosing stays out.
   const [asking, setAsking] = useState<Target>();
+  const button = useRef<HTMLButtonElement>(null);
 
   return (
     <>
       <Action
+        ref={button}
         off={off}
         aria-expanded={asking !== undefined}
         onClick={() => setAsking(asking === undefined ? target : undefined)}
@@ -34,6 +36,8 @@ export function DiscardButton<Target>({ target, question, off, discard }: Props<
               className="link"
               off={off}
               onClick={() => {
+                // The reasons go away, and the focus with them.
+                button.current?.focus();
                 setAsking(undefined);
                 discard(asking, reason as DiscardReason);
               }}

@@ -16,7 +16,7 @@ export const severityNames: Record<Severity, string> = {
 };
 
 /** Names a condition in the tab and in the history, where there is no room for a sentence. */
-export function label(kind: ConditionKind, subject: string, amount: number): string {
+export function label(kind: ConditionKind, subject: string, amount?: number): string {
   switch (kind) {
     case "databaseDown":
       return "PostgreSQL sem resposta";

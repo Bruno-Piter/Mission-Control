@@ -11,8 +11,8 @@ const contents: Record<string, Content> = {
 
 export const contentOf = (queue = ""): Content => contents[queue] ?? ["mensagem", "mensagens", "a"];
 
-/** "12 cobranças", "1 aviso". */
-export function messages(queue: string, amount: number) {
+/** "12 cobranças", "1 aviso", or only "cobranças". */
+export function messages(queue: string, amount?: number) {
   const [one, many] = contentOf(queue);
   return count(amount, one, many);
 }
