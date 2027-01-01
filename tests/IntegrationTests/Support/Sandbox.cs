@@ -32,7 +32,9 @@ public sealed class Sandbox : IAsyncDisposable
         Environment.GetEnvironmentVariable("TEST_POSTGRES") ?? "Host=127.0.0.1;Username=mission;Password=mission");
 
     static readonly string[] Login = Broker.UserInfo.Split(':');
-    static readonly HttpClient Admin = new()
+    // The broker closes a connection after 5 s without a request, and HttpClient does not repeat
+    // a PUT that meets the closing. So no connection is used twice.
+    static readonly HttpClient Admin = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.Zero })
     {
         BaseAddress = Management,
         DefaultRequestHeaders = { Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(Broker.UserInfo))) }
