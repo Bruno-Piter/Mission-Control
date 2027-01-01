@@ -29,13 +29,15 @@ public sealed class DiscardTests
 
         Assert.Equal(2, discard.Count);
         Assert.Empty(await console.GetGroups());
-        // The way back is on the page of each message, however old the discard is.
+        await Eventually.Is(async () => await InHistory(console) is { Count: 2, Left: 2, RestoredAt: null }, () => "the discard in the history");
+        // The way back is also on the page of each message, however old the discard is.
         Assert.Equal(new FailureDiscard(discard.Id, 2, DiscardReason.TestData), (await console.GetFailure(message)).Discard);
 
         Assert.Equal(HttpStatusCode.NoContent, (await console.Post($"api/discards/{discard.Id}/restore")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await console.Post($"api/discards/{discard.Id}/restore")).StatusCode);
 
         Assert.Equal(group, await console.OnlyGroup(open: 2));
+        await Eventually.Is(async () => await InHistory(console) is { RestoredAt: not null }, () => "the restore in the history");
         Assert.Equal(
             [(FailureEventKind.Failed, group.ErrorType), (FailureEventKind.Discarded, "testData"), (FailureEventKind.Restored, null)],
             (await console.GetFailure(message)).Events.Select(e => (e.Kind, e.Detail)));
@@ -121,8 +123,9 @@ public sealed class DiscardTests
         await sandbox.StartBilling();
 
         await Eventually.Is(async () => (await console.GetFailure(id)).Status is FailureStatus.Done, () => "the failure to be closed");
-        // There is nothing left to bring back.
+        // There is nothing left to bring back, and the history does not offer it.
         Assert.Equal(HttpStatusCode.Conflict, (await console.Post($"api/discards/{discard}/restore")).StatusCode);
+        await Eventually.Is(async () => await InHistory(console) is { Count: 1, Left: 0 }, () => "the history to know that it went through");
         Assert.Equal(FailureStatus.Done, (await console.GetFailure(id)).Status);
     }
 
@@ -147,4 +150,7 @@ public sealed class DiscardTests
             await sandbox.Publish(new OrderCreated(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow));
         return await console.OnlyGroup(open: 2);
     }
+
+    static async Task<DiscardOutcome?> InHistory(WebApplication console) =>
+        (await console.GetStatus()).History?.Discards.SingleOrDefault();
 }

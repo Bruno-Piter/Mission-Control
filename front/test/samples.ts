@@ -59,6 +59,7 @@ export const aDiscard = (over: Partial<Discard> = {}): Discard => ({
   queue: "billing-ordercreated",
   errorType: "UnexpectedProviderAnswerException",
   count: 12,
+  left: 12,
   reason: "testData",
   discardedAt: at(14, 5),
   restoredAt: null,

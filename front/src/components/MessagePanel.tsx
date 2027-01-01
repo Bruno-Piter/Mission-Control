@@ -110,7 +110,7 @@ function Message({ failure, group, status, lost }: Omit<Props, "id"> & { failure
       {failure.discard && (
         <div className="result">
           <Discarded
-            discard={{ ...failure.discard, queue: failure.queue, restoredAt: null }}
+            discard={{ ...failure.discard, left: failure.discard.count, queue: failure.queue, restoredAt: null }}
             now={status.at}
             lost={lost}
           />

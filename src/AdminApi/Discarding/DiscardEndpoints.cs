@@ -85,6 +85,17 @@ public static class DiscardEndpoints
         return restored > 0 ? Results.NoContent() : Conflict("There is nothing to restore.");
     }
 
+    public static IQueryable<DiscardOutcome> Outcome(this IQueryable<Discard> discards, ConsoleDbContext db) =>
+        discards.Select(discard => new DiscardOutcome(
+            discard.Id,
+            discard.Queue,
+            discard.ErrorType,
+            discard.Count,
+            db.Failures.Count(f => f.DiscardId == discard.Id && f.Status == FailureStatus.Discarded),
+            discard.Reason,
+            discard.DiscardedAt,
+            discard.RestoredAt));
+
     static IResult Conflict(string reason) => Results.Problem(reason, statusCode: StatusCodes.Status409Conflict);
 }
 
@@ -94,3 +105,14 @@ public sealed record GroupDiscard(string Queue, string ErrorType, DateTimeOffset
 public sealed record MessageDiscard(DiscardReason? Reason);
 
 public sealed record DiscardAccepted(Guid Id, int Count);
+
+/// <param name="Left">Still discarded. One that was already on its way can go through after the decision.</param>
+public sealed record DiscardOutcome(
+    Guid Id,
+    string Queue,
+    string ErrorType,
+    int Count,
+    int Left,
+    DiscardReason Reason,
+    DateTimeOffset DiscardedAt,
+    DateTimeOffset? RestoredAt);

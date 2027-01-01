@@ -1,4 +1,5 @@
 using AdminApi.Data;
+using AdminApi.Discarding;
 using AdminApi.Failures;
 using AdminApi.Resending;
 
@@ -51,4 +52,4 @@ public sealed record OrdersLine(int Accepted, int Charged, int Declined, int? Fa
 }
 
 public sealed record History(
-    IReadOnlyList<Occurrence> Occurrences, IReadOnlyList<ResendProgress> Resends, IReadOnlyList<Discard> Discards);
+    IReadOnlyList<Occurrence> Occurrences, IReadOnlyList<ResendProgress> Resends, IReadOnlyList<DiscardOutcome> Discards);

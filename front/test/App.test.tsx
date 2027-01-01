@@ -258,6 +258,17 @@ test("a discard can still be undone from its group when nothing is failing any m
   expect(detail().getByRole("button", { name: "Restaurar todas" })).toBeVisible();
 });
 
+test.each([
+  ["1 já estava a caminho e foi concluída.", 11, 1],
+  ["12 já estavam a caminho e foram concluídas.", 0, 0],
+])("a discard says what went through after all: %s", async (sentence, left, buttons) => {
+  const history = { ...nothing, discards: [aDiscard({ errorType: "another", left })] };
+  await open(new FakeConsole({ ...failingStatus, history }));
+
+  expect(screen.getByText(/^Descarte de 12 cobranças/)).toHaveTextContent(sentence);
+  expect(screen.queryAllByRole("button", { name: /^Restaurar/ })).toHaveLength(buttons);
+});
+
 test("a discard from before the last failure is only in the history", async () => {
   const history = { ...nothing, discards: [aDiscard({ discardedAt: at(14, 1) })] };
   await open(new FakeConsole({ ...failingStatus, history }));

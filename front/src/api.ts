@@ -91,6 +91,8 @@ export interface Discard {
   queue: string;
   errorType: string;
   count: number;
+  /** Still discarded. The others were already on their way and went through. */
+  left: number;
   reason: DiscardReason;
   discardedAt: string;
   restoredAt: string | null;

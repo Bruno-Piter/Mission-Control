@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using AdminApi.Broker;
 using AdminApi.Data;
+using AdminApi.Discarding;
 using AdminApi.Failures;
 using AdminApi.Resending;
 using Microsoft.EntityFrameworkCore;
@@ -135,7 +136,7 @@ public sealed partial class Sampler(
         return new History(
             await db.Occurrences.AsNoTracking().OrderByDescending(o => o.StartedAt).Take(HistorySize).ToListAsync(),
             await db.Resends.OrderByDescending(r => r.RequestedAt).Take(HistorySize).Progress().ToListAsync(),
-            await db.Discards.AsNoTracking().OrderByDescending(d => d.DiscardedAt).Take(HistorySize).ToListAsync());
+            await db.Discards.OrderByDescending(d => d.DiscardedAt).Take(HistorySize).Outcome(db).ToListAsync());
     }
 
     [LoggerMessage(LogLevel.Debug, "No answer about {What}: {Reason}")]
