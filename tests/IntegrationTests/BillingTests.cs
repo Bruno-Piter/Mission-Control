@@ -128,12 +128,15 @@ public sealed class BillingTests
     public async Task An_answer_this_version_does_not_know_fails_on_the_first_attempt()
     {
         await using var sandbox = await Sandbox.Create();
+        // With nobody listening, taking the answer for an approval would end in the error queue too.
+        var completed = await sandbox.Subscribe<BillingCompleted>();
         await sandbox.StartBilling();
         sandbox.Provider.Scenario = Scenario.ContractChanged;
 
         await sandbox.Publish(AnOrder());
 
         await Eventually.Is(async () => await sandbox.Depth(Failures) == 1, () => "the message in the error queue");
+        Assert.Empty(completed.Received);
         Assert.Equal(1, sandbox.Ledger.Calls);
     }
 
