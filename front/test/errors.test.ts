@@ -16,6 +16,11 @@ test.each([
   expect(guidance(type).title).not.toBe(type);
 });
 
+// Both can be in the same queue, and the list only shows the title and the queue.
+test("what is not JSON and what is JSON of another shape have different names", () => {
+  expect(guidance("JsonReaderException").title).not.toBe(guidance("JsonException").title);
+});
+
 test.each(["ChargeOutcomeUnknownException", "ProviderUnavailableException", "UnexpectedProviderAnswerException"])(
   "the customer of a %s may have paid, and discarding it gives nothing back",
   (type) => {

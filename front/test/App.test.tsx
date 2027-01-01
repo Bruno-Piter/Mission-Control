@@ -143,6 +143,13 @@ test("the next step is to test with one, and only after that to send everything"
   expect(button("Reenviar 1 para testar")).toHaveClass("main");
 });
 
+test("no resend is the next step for a message that fails the same way every time", async () => {
+  await open(new FakeConsole({ ...failingStatus, groups: [aGroup({ errorType: "JsonException" })] }));
+
+  expect(button("Reenviar 1 para testar")).not.toHaveClass("main");
+  expect(button("Reenviar 12 mensagens")).not.toHaveClass("main");
+});
+
 test("sends the messages that were on screen, even when others failed while somebody was reading", async () => {
   const { console, user } = await open(new FakeConsole(failingStatus));
   await user.click(button("Reenviar 12 mensagens"));

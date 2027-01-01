@@ -102,10 +102,12 @@ function Actions({ group, last, status, lost }: ActionsProps) {
     discard.isPending ||
     unseen(resend.data, status.history?.resends) ||
     unseen(discard.data, status.history?.discards);
-  // The filled button is the next step, and that is only "everything" once one of them went
-  // through and nothing else failed since.
   const tested =
     last !== undefined && last.done > 0 && last.failedAgain === 0 && isAfter(last.requestedAt, group.lastFailedAt);
+  // The filled button is the next step. That is "everything" only after one of them went through and
+  // nothing else failed since, and it is none of them while a resend cannot work.
+  const everything = tested || group.open === 1;
+  const filled = tested || !guidance(group.errorType).resendFails;
   // Only the error of the most recent action.
   const { error } = resend.submittedAt > discard.submittedAt ? resend : discard;
 
@@ -124,12 +126,16 @@ function Actions({ group, last, status, lost }: ActionsProps) {
       {warning && <p className="warning">{warning}</p>}
       <div className={css.actions}>
         {group.open > 1 && (
-          <Action className={tested ? "" : "main"} off={busy || brokerDown} onClick={() => send(group, 1)}>
+          <Action
+            className={filled && !everything ? "main" : ""}
+            off={busy || brokerDown}
+            onClick={() => send(group, 1)}
+          >
             Reenviar 1 para testar
           </Action>
         )}
         <Action
-          className={tested || group.open === 1 ? "main" : ""}
+          className={filled && everything ? "main" : ""}
           off={busy || brokerDown}
           onClick={() => (group.open === 1 ? send(group) : setAsking(group))}
         >

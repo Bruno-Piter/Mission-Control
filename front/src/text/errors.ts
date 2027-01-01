@@ -4,6 +4,8 @@ interface Guidance {
   title: string;
   what: string;
   next: string;
+  /** Every time, so resending is never the next step. */
+  resendFails?: boolean;
 }
 
 // The name that arrives is of the innermost error, so it depends on what is wrong with the body.
@@ -11,6 +13,7 @@ const unreadable: Guidance = {
   title: "Mensagem que não dá para ler",
   what: "O corpo não é o que o worker espera.",
   next: "Reenviar vai falhar igual. Abra a mensagem e, se não for de um pedido real, descarte.",
+  resendFails: true,
 };
 
 const known: Record<string, Guidance> = {
@@ -40,7 +43,11 @@ const known: Record<string, Guidance> = {
     next: "Abra a mensagem e descubra quem publicou. Reenviar só adianta depois que o worker conhecer o tipo.",
   },
   JsonException: unreadable,
-  JsonReaderException: unreadable,
+  JsonReaderException: {
+    ...unreadable,
+    title: "Mensagem que não é JSON",
+    what: "O corpo está vazio, cortado ou em outro formato.",
+  },
   SerializationException: unreadable,
 };
 
