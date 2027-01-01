@@ -21,10 +21,7 @@ builder.Services.AddOpenTelemetry()
         .SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("billing-worker"))
         .AddHttpClientInstrumentation()
         .AddSource("MassTransit")
-        .AddZipkinExporter(o =>
-        {
-            o.Endpoint = new Uri(Environment.GetEnvironmentVariable("ZIPKIN_ENDPOINT") ?? "http://localhost:9411/api/v2/spans");
-        })
+        .AddOtlpExporter()
     );
 
 // MassTransit

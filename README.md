@@ -3,7 +3,7 @@
 Plataforma de **integração com microsserviços** .NET 8 que demonstra:
 - **Mensageria** com RabbitMQ + MassTransit
 - **Idempotência** no consumidor de billing (SQLite/EF Core)
-- **Observabilidade** com OpenTelemetry + Zipkin
+- **Observabilidade** com OpenTelemetry + Jaeger
 - **Admin API** para listar filas e **reprocessar DLQ**
 - **Dashboard React** para operar (criar pedidos, monitorar filas e reprocessar DLQ) + experiência do usuário mais fluida
 
@@ -32,22 +32,22 @@ flowchart LR
   AdminApi <-->|"Management HTTP"| RabbitMQ
 
   subgraph Obs["Observabilidade"]
-    Zipkin[(Zipkin)]
+    Jaeger[(Jaeger)]
   end
 
-  OrderApi -. OTEL .-> Zipkin
-  BillingWorker -. OTEL .-> Zipkin
-  NotifierWorker -. OTEL .-> Zipkin
-  AdminApi -. OTEL .-> Zipkin
+  OrderApi -. OTEL .-> Jaeger
+  BillingWorker -. OTEL .-> Jaeger
+  NotifierWorker -. OTEL .-> Jaeger
+  AdminApi -. OTEL .-> Jaeger
 ```
 
 ## 🧰 Tech Stack 🧰
 
 - **.NET 8** (Minimal APIs & Worker Service), **MassTransit**, **RabbitMQ**
 - **EF Core + SQLite** (idempotência por `OrderId`)
-- **OpenTelemetry** → **Zipkin**
+- **OpenTelemetry** → **Jaeger**
 - **Vite + React + TS + Tailwind** (dashboard)
-- **Docker Compose** (RabbitMQ + Zipkin)
+- **Docker Compose** (RabbitMQ + Jaeger)
 
 ## 🗂️ Estrutura (resumo) 🗂️
 
@@ -76,7 +76,7 @@ Mission-Control/
 cd C:\...\Mission-Control
 docker compose up -d
 # RabbitMQ UI: http://localhost:15672  (guest/guest)
-# Zipkin UI:   http://localhost:9411
+# Jaeger UI:   http://localhost:16686
 ```
 
 ## 🔓 CORS nas APIs 🔓
@@ -108,7 +108,7 @@ app.UseCors("dev");
 ```powershell
 cd C:\...\Mission-Control
 $env:ASPNETCORE_URLS="http://localhost:5000"
-$env:ZIPKIN_ENDPOINT="http://localhost:9411/api/v2/spans"
+$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 $env:RABBITMQ__HOST="localhost"
 dotnet run --project .\src\OrderApi\OrderApi.csproj
 ```
@@ -116,7 +116,7 @@ dotnet run --project .\src\OrderApi\OrderApi.csproj
 **(B) BillingWorker**
 ```powershell
 cd C:\...\Mission-Control
-$env:ZIPKIN_ENDPOINT="http://localhost:9411/api/v2/spans"
+$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 $env:RABBITMQ__HOST="localhost"
 dotnet run --project .\src\BillingWorker\BillingWorker.csproj
 ```
@@ -124,7 +124,7 @@ dotnet run --project .\src\BillingWorker\BillingWorker.csproj
 **(C) NotifierWorker**
 ```powershell
 cd C:\...\Mission-Control
-$env:ZIPKIN_ENDPOINT="http://localhost:9411/api/v2/spans"
+$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 $env:RABBITMQ__HOST="localhost"
 dotnet run --project .\src\NotifierWorker\NotifierWorker.csproj
 ```
@@ -133,7 +133,7 @@ dotnet run --project .\src\NotifierWorker\NotifierWorker.csproj
 ```powershell
 cd C:\...\Mission-Control
 $env:ASPNETCORE_URLS="http://localhost:5080"
-$env:ZIPKIN_ENDPOINT="http://localhost:9411/api/v2/spans"
+$env:OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:4317"
 $env:RABBITMQ__HOST="localhost"
 $env:RABBITMQ__USERNAME="guest"
 $env:RABBITMQ__PASSWORD="guest"
@@ -158,7 +158,7 @@ No painel **Configurações**:
 ### 1) Fluxo (publish → consume → publish → consume)
 1. No front, **Criar Novo Pedido** (ex.: amount `123.45`).
 2. `OrderApi` publica **OrderCreated** → `BillingWorker` consome, registra em `ProcessedOrders` e publica **BillingCompleted** → `NotifierWorker` consome e loga.
-3. Em `http://localhost:9411`, veja o trace (`order-api` → `billing-worker` → `notifier-worker`).
+3. Em `http://localhost:16686`, veja o trace (`order-api` → `billing-worker` → `notifier-worker`).
 
 ### 2) Idempotência (reenvio do mesmo `OrderId`)
 Envie duas vezes o **mesmo** `orderId`:
@@ -209,10 +209,10 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
 
 | Serviço        | Variáveis                                                                                           |
 |----------------|------------------------------------------------------------------------------------------------------|
-| OrderApi       | `ASPNETCORE_URLS`, `ZIPKIN_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`) |
-| BillingWorker  | `ZIPKIN_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
-| NotifierWorker | `ZIPKIN_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
-| AdminApi       | `ASPNETCORE_URLS`, `ZIPKIN_ENDPOINT`, `RABBITMQ__HOST`, `RABBITMQ__USERNAME`, `RABBITMQ__PASSWORD`, `RABBITMQ__MGMTURI` |
+| OrderApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`) |
+| BillingWorker  | `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
+| NotifierWorker | `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, (`RABBITMQ__USERNAME`/`RABBITMQ__PASSWORD`)                    |
+| AdminApi       | `ASPNETCORE_URLS`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `RABBITMQ__HOST`, `RABBITMQ__USERNAME`, `RABBITMQ__PASSWORD`, `RABBITMQ__MGMTURI` |
 
 ## 🧯 Troubleshooting 🧯
 
@@ -220,7 +220,7 @@ Depois, **remova** a falha e reinicie o worker. No front → **DLQ Manager**:
 - **CORS bloqueando fetch** → confirme `app.UseCors("dev")` nas APIs e origem `http://localhost:5173`.
 - **RabbitMQ indisponível** → `docker compose up -d` e aguarde uns 15s.
 - **/queues 401** na AdminApi → confira `RABBITMQ__USERNAME/PASSWORD` (guest/guest).
-- **Zipkin vazio** → confira `ZIPKIN_ENDPOINT` em **todas** as apps.
+- **Jaeger vazio** → confira `OTEL_EXPORTER_OTLP_ENDPOINT` em **todas** as apps.
 - **Portas ocupadas** → altere `ASPNETCORE_URLS` ou encerre processos que usam 5000/5080.
 
 ## 🛣️ Roadmap 🛣️

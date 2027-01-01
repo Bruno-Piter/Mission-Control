@@ -13,17 +13,14 @@ builder.Services.AddCors(opt =>
         .AllowAnyMethod());
 });
 
-// OpenTelemetry (Zipkin)
+// OpenTelemetry
 builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("order-api"))
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddSource("MassTransit")
-        .AddZipkinExporter(o =>
-        {
-            o.Endpoint = new Uri(Environment.GetEnvironmentVariable("ZIPKIN_ENDPOINT") ?? "http://localhost:9411/api/v2/spans");
-        })
+        .AddOtlpExporter()
     );
 
 // MassTransit
