@@ -54,18 +54,18 @@ Depois, derrube alguma coisa: aperte "Cobrou, mas a resposta se perdeu" e, nos s
 ## O caminho de uma mensagem
 
 ```mermaid
-flowchart LR
-    pedidos["order-api<br/>pedido e evento<br/>na mesma transação"] --> f1[/"cobrança"/]
+flowchart TB
+    console["admin-api<br/>grava antes<br/>do ack"] -. reenvio .-> f1@{ shape: das, label: "cobrança" }
+    pedidos["order-api<br/>pedido e evento<br/>numa transação"] --> f1
     f1 --> cobranca["billing-worker<br/>id do pedido<br/>é a chave"]
-    cobranca --> f2[/"aviso"/]
-    f2 --> aviso["notifier-worker<br/>um aviso<br/>por pedido"]
+    cobranca -.-> erro@{ shape: das, label: "erro" }
+    cobranca --> f2@{ shape: das, label: "aviso" }
     cobranca <--> provedor(["provedor de<br/>pagamento"])
-    cobranca -. "não passa<br/>sozinha" .-> erro[/"erro"/]
-    erro -.-> console["admin-api<br/>grava, depois<br/>confirma"]
-    console -. reenvio .-> f1
+    f2 --> aviso["notifier-worker<br/>um aviso<br/>por pedido"]
+    erro -.-> console
 ```
 
-As caixas inclinadas são filas do RabbitMQ, e a linha pontilhada é o caminho de uma falha. O reenvio volta para a fila em que a mensagem falhou. Pela exchange, todos os serviços que assinam o evento a receberiam de novo.
+Os cilindros são filas do RabbitMQ, e a linha pontilhada é o caminho de uma falha que não passa sozinha. O reenvio volta para a fila em que a mensagem falhou. Pela exchange, todos os serviços que assinam o evento a receberiam de novo.
 
 ## O que é garantido, e o teste que mostra
 

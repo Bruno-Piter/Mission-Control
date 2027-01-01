@@ -54,18 +54,18 @@ After that, take something down: press "Cobrou, mas a resposta se perdeu" (it ch
 ## The path of a message
 
 ```mermaid
-flowchart LR
-    orders["order-api<br/>order and event<br/>in one transaction"] --> q1[/"billing"/]
+flowchart TB
+    console["admin-api<br/>stores before<br/>the ack"] -. resend .-> q1@{ shape: das, label: "billing" }
+    orders["order-api<br/>order and event<br/>in a transaction"] --> q1
     q1 --> billing["billing-worker<br/>the order id<br/>is the key"]
-    billing --> q2[/"notice"/]
-    q2 --> notifier["notifier-worker<br/>one notice<br/>per order"]
+    billing -.-> error@{ shape: das, label: "error" }
+    billing --> q2@{ shape: das, label: "notice" }
     billing <--> provider(["payment<br/>provider"])
-    billing -. "will not go away<br/>by itself" .-> error[/"error"/]
-    error -.-> console["admin-api<br/>stores, then<br/>acknowledges"]
-    console -. resend .-> q1
+    q2 --> notifier["notifier-worker<br/>one notice<br/>per order"]
+    error -.-> console
 ```
 
-The slanted boxes are RabbitMQ queues, and the dotted line is the path of a failure. A resend goes back to the queue where the message failed. Through the exchange, every service that subscribes to the event would get it again.
+The cylinders are RabbitMQ queues, and the dotted line is the path of a failure that will not go away by itself. A resend goes back to the queue where the message failed. Through the exchange, every service that subscribes to the event would get it again.
 
 ## What is guaranteed, and the test that shows it
 
