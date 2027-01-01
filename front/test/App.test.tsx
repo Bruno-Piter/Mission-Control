@@ -812,6 +812,19 @@ test("a scenario says what it did, and the provider says what it charged", async
   expect(window.location.search).toBe(`?order=${anOrder.id}`);
 });
 
+test("what a scenario does is said before the provider gets its first call", async () => {
+  const console = new FakeConsole(calmStatus);
+  const ledger = { calls: 0, charged: 0, doubleCharges: 0 };
+  console.simulation = { scenario: "normal", ledger };
+  const { user } = await open(console);
+  expect(await screen.findByText(/^Não faz parte do console/)).toBeVisible();
+
+  console.simulation = { scenario: "offline", ledger };
+  await user.click(screen.getByRole("button", { name: "Provedor fora do ar" }));
+
+  expect(await screen.findByText("As cobranças esperam na fila até ele voltar.")).toBeVisible();
+});
+
 test("a simulation that was not confirmed says that some orders may be out", async () => {
   const console = new FakeConsole(calmStatus);
   console.simulation = { scenario: "normal", ledger: { calls: 0, charged: 0, doubleCharges: 0 } };

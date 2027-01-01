@@ -42,7 +42,7 @@ export function SimulationBar() {
           <p role="alert">A simulação não foi confirmada. Se ela envia pedidos, parte deles pode ter saído.</p>
         ) : (
           <p>
-            {simulation.ledger.calls === 0
+            {simulation.scenario === "normal" && simulation.ledger.calls === 0
               ? "Não faz parte do console. Os três primeiros enviam 12 pedidos; o último só conserta o provedor."
               : scenarios[simulation.scenario].effect}
           </p>
