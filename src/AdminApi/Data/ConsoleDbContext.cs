@@ -75,13 +75,13 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
     /// Called when a condition starts, gets worse or ends. For failures the start is the oldest one
     /// still open, so a group that had ended can reopen its old row. The highest count stays.
     /// </summary>
-    public Task Keep(Occurrence occurrence, CancellationToken cancel) => Database.ExecuteSqlAsync(
+    public Task Keep(Occurrence occurrence) => Database.ExecuteSqlAsync(
         $"""
         INSERT INTO occurrences (kind, subject, started_at, ended_at, count)
         VALUES ({occurrence.Kind.ToString()}, {occurrence.Subject}, {occurrence.StartedAt}, {occurrence.EndedAt}, {occurrence.Count})
         ON CONFLICT (kind, subject, started_at) DO UPDATE
             SET ended_at = excluded.ended_at, count = greatest(occurrences.count, excluded.count)
-        """, cancel);
+        """);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -32,6 +32,9 @@ public sealed class Wire : IAsyncDisposable
     /// <summary>How long an answer takes to come back.</summary>
     public TimeSpan Lag { get; set; }
 
+    /// <summary>How many connections were made so far.</summary>
+    public int Opened { get; private set; }
+
     public void Cut()
     {
         _cut = true;
@@ -57,6 +60,7 @@ public sealed class Wire : IAsyncDisposable
             while (true)
             {
                 var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                Opened++;
                 if (_cut)
                     Reset(client);
                 else

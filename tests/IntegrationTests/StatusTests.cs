@@ -167,6 +167,33 @@ public sealed class StatusTests
     }
 
     [Fact]
+    public async Task A_database_that_accepts_connections_and_never_answers_is_down_too()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var wire = sandbox.WireToDatabase();
+        var (orders, _, console) = await StartEverything(sandbox, database: wire);
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+        await PutOrders(2, orders);
+        await Eventually.Is(async () => (await console.Shows(ConditionKind.Failures)).Conditions[0].Count == 2, () => "two failures");
+
+        wire.Lag = TimeSpan.FromHours(1);
+
+        // The failures did not go away because nobody can read them.
+        var status = await console.Shows(ConditionKind.DatabaseDown, ConditionKind.Failures);
+        Assert.Equal(2, status.Conditions[1].Count);
+        // The console goes on looking at the rest, and does not knock again at every look.
+        var (at, opened) = (DateTime.UtcNow, wire.Opened);
+        await console.LooksAgain(8);
+        Assert.InRange(DateTime.UtcNow - at, TimeSpan.Zero, TimeSpan.FromSeconds(12));
+        Assert.InRange(wire.Opened - opened, 0, 2);
+
+        wire.Lag = TimeSpan.Zero;
+        wire.Cut();
+        wire.Restore();
+        await console.Shows(ConditionKind.Failures);
+    }
+
+    [Fact]
     public async Task A_problem_that_comes_back_keeps_the_worst_it_got_to()
     {
         await using var sandbox = await Sandbox.Create();
@@ -182,9 +209,9 @@ public sealed class StatusTests
             Count = count
         };
 
-        await db.Keep(Failures(12, DateTimeOffset.UnixEpoch.AddHours(1)), CancellationToken.None);
+        await db.Keep(Failures(12, DateTimeOffset.UnixEpoch.AddHours(1)));
         // Only the oldest one fails again after a resend, so it counts from the same moment.
-        await db.Keep(Failures(1), CancellationToken.None);
+        await db.Keep(Failures(1));
 
         var row = await db.Occurrences.AsNoTracking().SingleAsync(occurrence => occurrence.Kind == ConditionKind.Failures);
         Assert.Equal((12, null), (row.Count, row.EndedAt));

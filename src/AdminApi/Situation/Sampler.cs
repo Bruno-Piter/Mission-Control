@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AdminApi.Broker;
 using AdminApi.Data;
 using AdminApi.Failures;
@@ -15,8 +16,10 @@ public sealed partial class Sampler(
 {
     const int HistorySize = 20;
     static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan DatabaseDeadline = TimeSpan.FromSeconds(1.5);
 
-    readonly List<Occurrence> _unsaved = [];
+    readonly ConcurrentQueue<Occurrence> _unsaved = [];
+    Task _question = Task.CompletedTask;
     Timeline _timeline = null!;
     volatile Status _latest = null!;
 
@@ -44,17 +47,15 @@ public sealed partial class Sampler(
 
     async Task Look(CancellationToken cancel)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ConsoleDbContext>();
-
-        var sample = await Ask(db, cancel);
+        var sample = await Ask(cancel);
         var (showing, changed) = _timeline.Follow(Diagnosis.Of(sample), kind => Diagnosis.CannotTell(sample, kind), sample.At);
-        _unsaved.AddRange(changed);
+        foreach (var occurrence in changed)
+            _unsaved.Enqueue(occurrence);
 
-        _latest = Status.Of(sample, showing, await OrNull(Write(db, cancel), cancel));
+        _latest = Status.Of(sample, showing, sample.Failures is null ? null : await AskDatabase(Write, cancel));
     }
 
-    async Task<Sample> Ask(ConsoleDbContext db, CancellationToken cancel)
+    async Task<Sample> Ask(CancellationToken cancel)
     {
         var at = clock.GetUtcNow();
         var queues = OrNull(management.Queues(cancel), cancel);
@@ -67,21 +68,42 @@ public sealed partial class Sampler(
             await queues,
             health.ToDictionary(service => service.Key, service => service.Value.Result),
             await totals,
-            await OrNull(Failures(db, await totals, cancel), cancel));
+            await AskDatabase(async db => await Failures(db, await totals), cancel));
     }
 
-    static async Task<StoredFailures?> Failures(ConsoleDbContext db, OrderTotals? orders, CancellationToken cancel)
+    static async Task<StoredFailures> Failures(ConsoleDbContext db, OrderTotals? orders)
     {
         Guid[] overdue = [.. orders?.Overdue ?? [], .. orders?.OverdueNotices ?? []];
         var withOrder = db.Failures.Where(f => f.OrderId != null && f.Status != FailureStatus.Done);
         var inBilling = withOrder.Where(f => f.Queue == Stage.Billing.Queue);
 
         return new StoredFailures(
-            await db.UnsettledGroups().ToListAsync(cancel),
-            (await withOrder.Where(f => overdue.Contains(f.OrderId!.Value)).Select(f => f.OrderId!.Value).ToListAsync(cancel)).ToHashSet(),
-            await db.ResendItems.CountAsync(i => i.State == ResendItemState.Pending, cancel),
-            await inBilling.Where(f => f.Status != FailureStatus.Discarded).Select(f => f.OrderId).Distinct().CountAsync(cancel),
-            await inBilling.Where(f => f.Status == FailureStatus.Discarded).Select(f => f.OrderId).Distinct().CountAsync(cancel));
+            await db.UnsettledGroups().ToListAsync(),
+            (await withOrder.Where(f => overdue.Contains(f.OrderId!.Value)).Select(f => f.OrderId!.Value).ToListAsync()).ToHashSet(),
+            await db.ResendItems.CountAsync(i => i.State == ResendItemState.Pending),
+            await inBilling.Where(f => f.Status != FailureStatus.Discarded).Select(f => f.OrderId).Distinct().CountAsync(),
+            await inBilling.Where(f => f.Status == FailureStatus.Discarded).Select(f => f.OrderId).Distinct().CountAsync());
+    }
+
+    /// <summary>
+    /// With a deadline, like every other source, but a late question is not cancelled. To cancel one
+    /// the driver opens another connection and waits for the server there, and a server that is
+    /// frozen makes it wait again. So it is left alone, and nothing is asked until it comes back.
+    /// </summary>
+    async Task<T?> AskDatabase<T>(Func<ConsoleDbContext, Task<T>> question, CancellationToken cancel) where T : class
+    {
+        if (!_question.IsCompleted)
+            return null;
+
+        var answer = Ask();
+        _question = answer;
+        return await OrNull(answer.WaitAsync(DatabaseDeadline, cancel), cancel);
+
+        async Task<T> Ask()
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            return await question(scope.ServiceProvider.GetRequiredService<ConsoleDbContext>());
+        }
     }
 
     /// <summary>Null when the source does not answer.</summary>
@@ -99,21 +121,21 @@ public sealed partial class Sampler(
     }
 
     /// <summary>Writes down what started and what ended, and reads the last of it back.</summary>
-    async Task<History?> Write(ConsoleDbContext db, CancellationToken cancel)
+    async Task<History> Write(ConsoleDbContext db)
     {
         // If the database is the one that is away, they wait here until it is back.
-        while (_unsaved is [var oldest, ..])
+        while (_unsaved.TryPeek(out var oldest))
         {
             // A resend already has its own row.
             if (oldest.Kind is not ConditionKind.Resending)
-                await db.Keep(oldest, cancel);
-            _unsaved.RemoveAt(0);
+                await db.Keep(oldest);
+            _unsaved.TryDequeue(out _);
         }
 
         return new History(
-            await db.Occurrences.AsNoTracking().OrderByDescending(o => o.StartedAt).Take(HistorySize).ToListAsync(cancel),
-            await db.Resends.OrderByDescending(r => r.RequestedAt).Take(HistorySize).Progress().ToListAsync(cancel),
-            await db.Discards.AsNoTracking().OrderByDescending(d => d.DiscardedAt).Take(HistorySize).ToListAsync(cancel));
+            await db.Occurrences.AsNoTracking().OrderByDescending(o => o.StartedAt).Take(HistorySize).ToListAsync(),
+            await db.Resends.OrderByDescending(r => r.RequestedAt).Take(HistorySize).Progress().ToListAsync(),
+            await db.Discards.AsNoTracking().OrderByDescending(d => d.DiscardedAt).Take(HistorySize).ToListAsync());
     }
 
     [LoggerMessage(LogLevel.Debug, "No answer about {What}: {Reason}")]
