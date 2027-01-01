@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -8,7 +9,7 @@ namespace ServiceDefaults;
 
 public static class Telemetry
 {
-    /// <param name="polled">A path that is asked for all the time and would only bury the traces that matter.</param>
+    /// <param name="polled">A path that is read all the time. It gets no traces.</param>
     public static void AddTelemetry(this WebApplicationBuilder builder, string service, string polled = "/health")
     {
         builder.Services.AddOpenTelemetry()
@@ -18,7 +19,8 @@ public static class Telemetry
                 tracing
                     .SetSampler(new ParentBasedSampler(new DropPollingLoops()))
                     .AddAspNetCoreInstrumentation(options =>
-                        options.Filter = context => !context.Request.Path.StartsWithSegments("/health") && !context.Request.Path.StartsWithSegments(polled))
+                        options.Filter = context => !(HttpMethods.IsGet(context.Request.Method)
+                            && (context.Request.Path.StartsWithSegments("/health") || context.Request.Path.StartsWithSegments(polled))))
                     .AddHttpClientInstrumentation()
                     .AddSource("MassTransit");
 

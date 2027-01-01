@@ -1,17 +1,19 @@
 import { useEffect, useRef } from "react";
 import css from "./App.module.css";
-import type { GroupKey } from "./api";
+import type { GroupKey, Status } from "./api";
 import { GroupPanel } from "./components/GroupPanel";
 import { GroupTable } from "./components/GroupTable";
 import { Headline } from "./components/Headline";
 import { History } from "./components/History";
 import { Legend } from "./components/Legend";
 import { MessagePanel } from "./components/MessagePanel";
+import { OrderPanel } from "./components/OrderPanel";
 import { OrdersLine } from "./components/OrdersLine";
+import { SimulationBar } from "./components/SimulationBar";
 import { Stages } from "./components/Stages";
 import { TopBar } from "./components/TopBar";
 import { situation } from "./text/situation";
-import { go, usePlace } from "./usePlace";
+import { go, type Place, usePlace } from "./usePlace";
 import { useStatus } from "./useStatus";
 import { useTab } from "./useTab";
 
@@ -24,16 +26,19 @@ export function App() {
   const chosen = place.queue && place.error ? { queue: place.queue, errorType: place.error } : undefined;
   // Nobody chose anything yet: show the oldest problem instead of an empty half of the screen.
   const shown: GroupKey | undefined = chosen ?? status?.groups?.find((group) => group.open > 0);
+  const opened = chosen !== undefined || place.order !== undefined;
 
   const detail = useRef<HTMLElement>(null);
   useEffect(() => {
-    // On a phone the detail takes the place of the list, so whoever reads with the keyboard or
-    // a screen reader has to go there too. On a wide screen nothing was covered and nothing moves.
-    if (place.queue && window.matchMedia("(max-width: 900px)").matches) detail.current?.focus();
+    // Whoever reads with the keyboard or a screen reader goes along when what they were on is gone,
+    // either replaced by the detail or, on a phone, covered by it. Otherwise nothing moves.
+    const { activeElement, body } = document;
+    const gone = activeElement === body || window.matchMedia("(max-width: 900px)").matches;
+    if (place.order || (place.queue && gone)) detail.current?.focus();
   }, [place]);
 
   return (
-    <div className={css.screen} data-open={chosen && ""}>
+    <div className={css.screen} data-open={opened ? "" : undefined}>
       <TopBar at={status?.at} />
       <Headline situation={now} status={status} retry={retry} />
       <div className={css.overview}>
@@ -56,20 +61,24 @@ export function App() {
           )}
         </div>
         <section ref={detail} className={css.detail} tabIndex={-1} aria-label="Detalhe">
-          {chosen && (
+          {opened && (
             <button type="button" className={`link ${css.back}`} onClick={() => go({})}>
               Voltar à lista
             </button>
           )}
-          {status && shown && place.message && (
-            <MessagePanel key={place.message} id={place.message} group={shown} status={status} lost={lost} />
-          )}
-          {status && shown && !place.message && (
-            <GroupPanel key={`${shown.queue} ${shown.errorType}`} selected={shown} status={status} lost={lost} />
-          )}
-          {status && !shown && <Legend />}
+          {status && <Detail place={place} group={shown} status={status} lost={lost} />}
         </section>
       </main>
+      <SimulationBar />
     </div>
   );
+}
+
+function Detail({ place, group, ...rest }: { place: Place; group?: GroupKey; status: Status; lost: boolean }) {
+  const { order, message } = place;
+
+  if (order) return <OrderPanel key={order} id={order} place={place} now={rest.status.at} />;
+  if (!group) return <Legend />;
+  if (message) return <MessagePanel key={message} id={message} group={group} {...rest} />;
+  return <GroupPanel key={`${group.queue} ${group.errorType}`} selected={group} {...rest} />;
 }

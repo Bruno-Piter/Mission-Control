@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import type { FailureDetail, FailureItem, Status } from "../src/api";
+import type { FailureDetail, FailureItem, OrderStory, Simulation, Status } from "../src/api";
 
 export const server = setupServer();
 
@@ -10,11 +10,15 @@ export class FakeConsole {
   readonly asked: { path: string; body: unknown }[] = [];
   messages: FailureItem[] = [];
   failure?: FailureDetail;
+  order?: OrderStory;
+  /** Left out, like in an installation with a real provider. */
+  simulation?: Simulation;
   /** How it answers an action: with a status, or "silence" when the connection is lost. */
   answers: number | "silence" = 202;
   down = false;
   /** Keeps answering, always with the same look. */
   stuck = false;
+  looksAtTheSimulation = 0;
 
   constructor(public status: Status) {
     let looks = 0;
@@ -30,10 +34,22 @@ export class FakeConsole {
       http.get("/api/failures/:id", () =>
         this.failure ? HttpResponse.json(this.failure) : new HttpResponse(null, { status: 404 }),
       ),
+      http.get("/api/orders/:id", ({ params }) => {
+        if (this.down) return new HttpResponse(null, { status: 502 });
+        return this.order?.id === params.id ? HttpResponse.json(this.order) : new HttpResponse(null, { status: 404 });
+      }),
+      http.get("/api/simulation", () => {
+        this.looksAtTheSimulation++;
+        return this.simulation ? HttpResponse.json(this.simulation) : new HttpResponse(null, { status: 404 });
+      }),
       http.post("/api/*", async ({ request }) => {
-        this.asked.push({ path: new URL(request.url).pathname, body: await request.json() });
+        const body = (await request.json()) as { scenario?: string };
+        this.asked.push({ path: new URL(request.url).pathname, body });
         if (this.answers === "silence") return HttpResponse.error();
-        return HttpResponse.json({ id: "resend-1", requested: 1 }, { status: this.answers });
+        return HttpResponse.json(
+          { id: "resend-1", requested: 1, orders: body.scenario === "normal" ? [] : [this.order?.id] },
+          { status: this.answers },
+        );
       }),
     );
   }

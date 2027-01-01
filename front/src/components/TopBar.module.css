@@ -1,25 +1,57 @@
 .bar {
   display: flex;
-  white-space: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  height: 40px;
-  padding: 0 16px;
+  gap: 4px 16px;
+  min-height: 40px;
+  padding: 4px 16px;
   border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
 }
 
-.note {
-  color: var(--ink-3);
-  font-size: 12px;
-}
-
-.at {
+.open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
   color: var(--ink-2);
 }
 
-@media (max-width: 480px) {
-  .note {
-    display: none;
+/* As wide as an order id. */
+.open input {
+  width: 280px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: none;
+  font: 12px / 18px var(--mono);
+}
+
+.open button {
+  min-height: 28px;
+}
+
+.at {
+  color: var(--ink-2);
+}
+
+@media (max-width: 900px) {
+  .at {
+    margin-left: auto;
+  }
+
+  .open {
+    order: 1;
+    width: 100%;
+  }
+
+  .open input {
+    flex: 1;
+    width: 0;
+  }
+
+  .open :is(input, button) {
+    height: 44px;
   }
 }

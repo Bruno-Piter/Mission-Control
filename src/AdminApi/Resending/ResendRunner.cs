@@ -79,6 +79,8 @@ public sealed partial class ResendRunner(
     async Task<ResendItemState> Send(Failure failure, CancellationToken cancel)
     {
         var times = failure.TimesResent + 1;
+        // Taken before the publish, because the order can be charged before the confirm arrives.
+        var at = clock.GetUtcNow();
         try
         {
             await writer.Write(failure.Queue, PropertiesOf(failure, times), failure.Body, cancel);
@@ -90,7 +92,7 @@ public sealed partial class ResendRunner(
 
         failure.Status = FailureStatus.Resent;
         failure.TimesResent = times;
-        failure.Events.Add(new FailureEvent { At = clock.GetUtcNow(), Kind = FailureEventKind.Resent, TimesResent = times });
+        failure.Events.Add(new FailureEvent { At = at, Kind = FailureEventKind.Resent, TimesResent = times });
         return ResendItemState.Sent;
     }
 

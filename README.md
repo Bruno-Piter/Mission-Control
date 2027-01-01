@@ -143,17 +143,13 @@ Invoke-RestMethod http://localhost:5000/orders/$id
 ```
 
 ### 3) Falha e reenvio
-O provedor de pagamento é um simulador e muda de comportamento sem reiniciar nada. Aqui ele passa a responder num formato que o worker não conhece:
-```powershell
-Invoke-RestMethod -Method PUT http://localhost:5030/simulation -Body '{"scenario":"ContractChanged"}' -ContentType "application/json"
-```
-Envie um pedido. A cobrança falha na primeira tentativa e aparece no console, que diz o que houve e o que fazer. Volte o cenário para `Normal` e reenvie por lá, ou por aqui:
+O provedor de pagamento é um simulador, e a barra no rodapé do console muda o comportamento dele. "Provedor mudou a resposta" envia 12 pedidos e faz ele responder num formato que o worker não conhece. As cobranças falham na primeira tentativa, e o console diz o que houve e o que fazer. Clique em "Provedor normal" e reenvie por lá, ou por aqui:
 ```powershell
 $grupo = (Invoke-RestMethod http://localhost:5080/api/failures)[0]
 $falha = (Invoke-RestMethod "http://localhost:5080/api/failures/messages?queue=$($grupo.queue)&errorType=$($grupo.errorType)").messages[0]
 Invoke-RestMethod -Method POST http://localhost:5080/api/failures/$($falha.id)/resend
 ```
-O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mostra uma cobrança só.
+Cada pedido termina no mesmo trace em que começou, e o extrato do provedor, na própria barra, mostra que ninguém foi cobrado em dobro.
 
 ## 🔌 Endpoints úteis
 
@@ -171,6 +167,8 @@ O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mo
   - `GET /api/resends/{id}` → quantas foram devolvidas, concluídas, e quantas voltaram a falhar
   - `POST /api/resends/{id}/stop` → o que ainda não saiu fica em aberto
   - `POST /api/discards` e `POST /api/failures/{id}/discard` → tira da tela com um motivo; `POST /api/discards/{id}/restore` traz de volta
+  - `GET /api/orders/{id}` → a história do pedido: o que o `order-api` sabe dele junto com as falhas guardadas aqui
+  - `GET` e `POST /api/simulation` → só existem com `Services:PaymentSimulator` configurado: `{ "scenario": "contractChanged" }`, `offline`, `lostAnswer` ou `normal`
 
 ## 🌱 Variáveis de ambiente (resumo) 🌱
 

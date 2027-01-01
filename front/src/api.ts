@@ -127,13 +127,49 @@ export interface FailureDetail {
   traceId: string | null;
   body: string;
   headers: Record<string, string | null>;
-  events: { at: string; kind: "failed" | "resent" | "done" | "discarded" | "restored"; detail: string | null }[];
+  events: FailureEvent[];
+}
+
+export interface FailureEvent {
+  at: string;
+  kind: "failed" | "resent" | "done" | "discarded" | "restored";
+  detail: string | null;
+}
+
+/** What every service knows about one order, put together. */
+export interface OrderStory {
+  id: string;
+  customerId: string;
+  amount: number;
+  status: "accepted" | "charged" | "declined" | "notified" | "inconsistent";
+  /** The address of its trace. */
+  trace: string | null;
+  events: OrderEvent[];
+}
+
+export interface OrderEvent {
+  at: string;
+  kind: FailureEvent["kind"] | "accepted" | "charged" | "declined" | "notified";
+  detail: string | null;
+  /** The message about the order that this happened to, when it is one that failed. */
+  failure: Pick<FailureDetail, "id" | "queue" | "errorType"> | null;
+}
+
+export type Scenario = "contractChanged" | "offline" | "lostAnswer" | "normal";
+
+export interface Simulation {
+  scenario: Scenario;
+  /** What the provider itself says that it charged. */
+  ledger: { calls: number; charged: number; doubleCharges: number };
 }
 
 export type GroupKey = Pick<FailureGroup, "queue" | "errorType">;
 
 /** Something changed since the sample that the person decided on. */
 export class Conflict extends Error {}
+
+/** 404. Any other error says nothing about whether it exists. */
+export class NotFound extends Error {}
 
 export const getStatus = (signal: AbortSignal) => read<Status>("/api/status", signal);
 
@@ -144,6 +180,13 @@ export const getMessages = ({ queue, errorType }: GroupKey, signal: AbortSignal)
   );
 
 export const getFailure = (id: string, signal: AbortSignal) => read<FailureDetail>(`/api/failures/${id}`, signal);
+
+export const getOrder = (id: string, signal: AbortSignal) =>
+  read<OrderStory>(`/api/orders/${encodeURIComponent(id)}`, signal);
+
+export const getSimulation = (signal: AbortSignal) => read<Simulation>("/api/simulation", signal);
+
+export const runSimulation = (scenario: Scenario) => post<{ orders: string[] }>("/api/simulation", { scenario });
 
 /** Takes the group as it was on screen. What failed after that is not part of the decision. */
 export const resendGroup = ({ queue, errorType, lastFailedAt }: FailureGroup, limit?: number) =>
@@ -179,6 +222,7 @@ async function post<T>(path: string, body: unknown = {}): Promise<T> {
 
 async function answer<T>(response: Response): Promise<T> {
   if (response.status === 409) throw new Conflict();
+  if (response.status === 404) throw new NotFound();
   if (!response.ok) throw new Error(`${response.url} answered ${response.status}`);
   return response.status === 204 ? (undefined as T) : response.json();
 }

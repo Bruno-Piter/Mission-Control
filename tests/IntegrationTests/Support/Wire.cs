@@ -5,8 +5,8 @@ using System.Net.Sockets;
 namespace IntegrationTests.Support;
 
 /// <summary>
-/// A TCP relay that can drop every connection and refuse new ones. Taking the broker away from
-/// one service this way leaves it up for the tests running next to this one.
+/// A TCP relay that can drop every connection and refuse new ones, or just be slow. Taking the
+/// broker away from one service this way leaves it up for the tests running next to this one.
 /// </summary>
 public sealed class Wire : IAsyncDisposable
 {
@@ -28,6 +28,9 @@ public sealed class Wire : IAsyncDisposable
     }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+    /// <summary>How long an answer takes to come back.</summary>
+    public TimeSpan Lag { get; set; }
 
     public void Cut()
     {
@@ -73,7 +76,7 @@ public sealed class Wire : IAsyncDisposable
         {
             await target.ConnectAsync(_targetHost, _targetPort, _stop.Token);
             var (near, far) = (client.GetStream(), target.GetStream());
-            await Task.WhenAny(near.CopyToAsync(far, _stop.Token), far.CopyToAsync(near, _stop.Token));
+            await Task.WhenAny(near.CopyToAsync(far, _stop.Token), CopyAnswers(far, near));
         }
         catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
         {
@@ -84,6 +87,16 @@ public sealed class Wire : IAsyncDisposable
             _open.TryRemove(client, out _);
             _open.TryRemove(target, out _);
             client.Dispose();
+        }
+    }
+
+    async Task CopyAnswers(NetworkStream from, NetworkStream to)
+    {
+        var buffer = new byte[64 * 1024];
+        while (await from.ReadAsync(buffer, _stop.Token) is > 0 and var count)
+        {
+            await Task.Delay(Lag, _stop.Token);
+            await to.WriteAsync(buffer.AsMemory(0, count), _stop.Token);
         }
     }
 

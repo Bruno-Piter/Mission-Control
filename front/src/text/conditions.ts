@@ -13,14 +13,16 @@ export const severityNames: Record<Severity, string> = {
   active: "Em curso",
 };
 
-/** What each queue carries: one, many, and how "alone" agrees with it. */
-const contents: Record<string, [one: string, many: string, alone: string]> = {
-  "orders-progress": ["atualização de pedido", "atualizações de pedido", "sozinha"],
-  "billing-ordercreated": ["cobrança", "cobranças", "sozinha"],
-  "notifier-billingcompleted": ["aviso", "avisos", "sozinho"],
+type Content = [one: string, many: string, ending: "a" | "o"];
+
+/** What each queue carries, and how the words around it have to end. */
+const contents: Record<string, Content> = {
+  "orders-progress": ["atualização de pedido", "atualizações de pedido", "a"],
+  "billing-ordercreated": ["cobrança", "cobranças", "a"],
+  "notifier-billingcompleted": ["aviso", "avisos", "o"],
 };
 
-const contentOf = (queue: string) => contents[queue] ?? ["mensagem", "mensagens", "sozinha"];
+export const contentOf = (queue = ""): Content => contents[queue] ?? ["mensagem", "mensagens", "a"];
 
 /** "12 cobranças", "1 aviso". */
 export function messages(queue: string, amount: number) {
@@ -60,6 +62,8 @@ export interface Words {
   detail?: string;
   /** What brings it back, ready to paste. */
   command?: string;
+  /** The order to look at first. */
+  order?: string;
 }
 
 export function explain(condition: Condition, status: Status): Words {
@@ -92,15 +96,15 @@ export function explain(condition: Condition, status: Status): Words {
       };
 
     case "failures": {
-      const [, , alone] = contentOf(subject);
+      const [one, , ending] = contentOf(subject);
       const value = (status.groups ?? [])
         .filter((group) => group.queue === subject)
         .reduce((sum, group) => sum + group.amount, 0);
       return {
         sentence:
           amount === 1
-            ? `1 ${contentOf(subject)[0]} falhou e não volta ${alone}.`
-            : `${messages(subject, amount)} falharam e não voltam ${alone}s.`,
+            ? `1 ${one} falhou e não volta sozinh${ending}.`
+            : `${messages(subject, amount)} falharam e não voltam sozinh${ending}s.`,
         detail: value > 0 ? money(value) : undefined,
       };
     }
@@ -109,12 +113,13 @@ export function explain(condition: Condition, status: Status): Words {
       return {
         sentence: `${label(kind, subject, amount)}.`,
         detail: "não há o que reenviar: a mensagem se perdeu antes de chegar a uma fila",
+        order: subject,
       };
 
     case "waiting":
       return {
         sentence: `${stageNames[subject] ?? subject} esperando ${waitedFor(reason)}.`,
-        detail: `${amount > 0 ? `${messagesWaiting(amount)}; ` : ""}segue sozinha quando ele responder`,
+        detail: `${amount > 0 ? `${messagesWaiting(amount)}; ` : ""}tudo segue por conta própria quando ele responder`,
       };
 
     case "disconnected":

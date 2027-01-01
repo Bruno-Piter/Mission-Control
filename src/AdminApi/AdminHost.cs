@@ -4,7 +4,9 @@ using AdminApi.Broker;
 using AdminApi.Data;
 using AdminApi.Discarding;
 using AdminApi.Failures;
+using AdminApi.Orders;
 using AdminApi.Resending;
+using AdminApi.Simulation;
 using AdminApi.Situation;
 using MassTransit;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -18,7 +20,7 @@ public static class AdminHost
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        builder.AddTelemetry("admin-api", polled: "/api/status");
+        builder.AddTelemetry("admin-api", polled: "/api");
         builder.AddPostgres<ConsoleDbContext>();
         builder.AddMessaging("console-reprocessed", bus =>
         {
@@ -36,6 +38,7 @@ public static class AdminHost
         builder.Services.AddHostedService<ResendRunner>();
         builder.Services.AddSingleton<Sampler>();
         builder.Services.AddHostedService(services => services.GetRequiredService<Sampler>());
+        builder.AddSimulation();
         builder.Services.AddProblemDetails();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
@@ -48,6 +51,8 @@ public static class AdminHost
         app.MapFailures();
         app.MapResends();
         app.MapDiscards();
+        app.MapOrders();
+        app.MapSimulation();
         return app;
     }
 
@@ -55,7 +60,7 @@ public static class AdminHost
     /// For clients that a background service keeps for as long as it runs. The factory replaces the
     /// handler every two minutes, and these would stay with the first one.
     /// </summary>
-    static void AddLongLivedHttpClient<TClient>(this IServiceCollection services) where TClient : class =>
+    internal static void AddLongLivedHttpClient<TClient>(this IServiceCollection services) where TClient : class =>
         services.AddHttpClient<TClient>()
             .UseSocketsHttpHandler((handler, _) => handler.PooledConnectionLifetime = TimeSpan.FromMinutes(2))
             .SetHandlerLifetime(Timeout.InfiniteTimeSpan);

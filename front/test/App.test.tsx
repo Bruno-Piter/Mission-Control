@@ -3,9 +3,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App";
+import type { Status } from "../src/api";
 import { createQueryClient } from "../src/queryClient";
 import { FakeConsole } from "./fakeConsole";
-import { aCondition, aGroup, aResend, at, calmStatus, failingStatus } from "./samples";
+import { aCondition, aFailure, aGroup, anOrder, aResend, at, calmStatus, failingStatus } from "./samples";
 
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
@@ -26,6 +27,12 @@ async function open(console: FakeConsole) {
 const headline = () => screen.getByRole("status");
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const seconds = (amount: number) => vi.advanceTimersByTimeAsync(amount * 1000);
+
+/** The page looks once a second. */
+async function change(console: FakeConsole, status: Partial<Status>) {
+  console.status = { ...console.status, ...status };
+  await seconds(1);
+}
 
 test("what the broker could not tell is a dash and not a zero", async () => {
   const unknown = calmStatus.stages.map((stage) => ({ ...stage, ready: null, inProgress: null }));
@@ -66,14 +73,14 @@ test("the next step is to test with one, and only after that to send everything"
   expect(console.asked).toEqual([{ path: "/api/resends", body: expect.objectContaining({ limit: 1 }) }]);
 
   const resends = [aResend({ done: 0, failedAgain: 1 })];
-  console.status = { ...failingStatus, history: { occurrences: [], discards: [], resends } };
+  await change(console, { history: { occurrences: [], discards: [], resends } });
   expect(await screen.findByText("Reenvio das 14:02:58: 1 devolvida à fila, 1 voltou a falhar.")).toBeVisible();
   expect(button("Reenviar 1 para testar")).toHaveClass("main");
 
-  console.status = { ...console.status, history: { occurrences: [], discards: [], resends: [aResend()] } };
+  await change(console, { history: { occurrences: [], discards: [], resends: [aResend()] } });
   await waitFor(() => expect(button("Reenviar 12 mensagens")).toHaveClass("main"));
 
-  console.status = { ...console.status, groups: [aGroup({ open: 13, lastFailedAt: at(14, 4) })] };
+  await change(console, { groups: [aGroup({ open: 13, lastFailedAt: at(14, 4) })] });
   await screen.findByRole("button", { name: "Reenviar 13 mensagens" });
   expect(button("Reenviar 1 para testar")).toHaveClass("main");
 });
@@ -83,7 +90,7 @@ test("sends the messages that were on screen and not the ones that failed while 
   await user.click(button("Reenviar 12 mensagens"));
   const dialog = screen.getByRole("dialog", { name: "Reenviar 12 mensagens para billing-ordercreated?" });
 
-  console.status = { ...failingStatus, groups: [aGroup({ open: 16, lastFailedAt: at(14, 5, 20) })] };
+  await change(console, { groups: [aGroup({ open: 16, lastFailedAt: at(14, 5, 20) })] });
   await screen.findByRole("button", { name: "Reenviar 16 mensagens", hidden: true });
   expect(dialog).toHaveAccessibleName("Reenviar 12 mensagens para billing-ordercreated?");
   await user.click(within(dialog).getByRole("button", { name: "Reenviar 12 mensagens" }));
@@ -117,7 +124,7 @@ test("a group that was settled stays on the screen until the person closes it", 
   await user.click(button("O provedor respondeu fora do contrato"));
   expect(window.location.search).toBe("?queue=billing-ordercreated&error=UnexpectedProviderAnswerException");
 
-  console.status = calmStatus;
+  await change(console, calmStatus);
   await waitFor(() => expect(headline()).toHaveTextContent("Nada a fazer."));
   expect(screen.getByText("resolvido")).toBeVisible();
   expect(screen.getByText("Nenhuma falha aberta neste grupo.")).toBeVisible();
@@ -151,7 +158,7 @@ test("a discard asks why, takes what was on screen and can be undone", async () 
   const { console, user } = await open(new FakeConsole(failingStatus));
 
   await user.click(button("Descartar"));
-  console.status = { ...failingStatus, groups: [aGroup({ open: 16, lastFailedAt: at(14, 5, 20) })] };
+  await change(console, { groups: [aGroup({ open: 16, lastFailedAt: at(14, 5, 20) })] });
   await screen.findByRole("button", { name: "Reenviar 16 mensagens" });
   const reasons = screen.getByRole("group", { name: "Por que descartar 12 mensagens?" });
   await user.click(within(reasons).getByRole("button", { name: "Dados de teste" }));
@@ -170,47 +177,123 @@ test("a discard asks why, takes what was on screen and can be undone", async () 
     discardedAt: at(14, 5),
     restoredAt: null,
   } as const;
-  console.status = { ...calmStatus, history: { occurrences: [], resends: [], discards: [discard] } };
+  await change(console, { ...calmStatus, history: { occurrences: [], resends: [], discards: [discard] } });
   const [restore] = await screen.findAllByRole("button", { name: "Restaurar" });
   await user.click(restore as HTMLElement);
 
   expect(console.asked.at(-1)?.path).toBe("/api/discards/discard-1/restore");
 });
 
+const linkTo = (search: string) => window.history.replaceState(null, "", search);
+const messageLink = "?queue=billing-ordercreated&error=UnexpectedProviderAnswerException&message=failure-1";
+const detail = () => within(screen.getByRole("region", { name: "Detalhe" }));
+const lines = () =>
+  detail()
+    .getAllByRole("listitem")
+    .map((line) => line.textContent);
+
 test("a link opens the same message for whoever gets it", async () => {
   const console = new FakeConsole(failingStatus);
-  console.failure = {
-    id: "failure-1",
-    queue: "billing-ordercreated",
-    messageKey: "key",
-    messageType: "OrderCreated",
-    orderId: "0192f6a0-0000-7000-8000-0000a571c2e4",
-    amount: 120,
-    status: "open",
-    errorType: "UnexpectedProviderAnswerException",
-    errorMessage: "The provider answered 200 without a known status.",
-    stackTrace: null,
-    traceId: null,
-    body: "{}",
-    headers: {},
-    events: [
-      { at: at(14, 2, 11), kind: "failed", detail: null },
-      { at: at(14, 2, 38), kind: "resent", detail: null },
-      { at: at(14, 2, 39), kind: "failed", detail: null },
-    ],
-  };
-  window.history.replaceState(
-    null,
-    "",
-    "?queue=billing-ordercreated&error=UnexpectedProviderAnswerException&message=failure-1",
-  );
+  console.failure = aFailure;
+  linkTo(messageLink);
   await open(console);
 
-  const detail = screen.getByRole("region", { name: "Detalhe" });
-  expect(await within(detail).findByRole("heading", { name: "Pedido …a571c2e4" })).toBeVisible();
-  expect(
-    within(detail)
-      .getAllByRole("listitem")
-      .map((line) => line.textContent),
-  ).toEqual(["14:02:11 Falhou", "14:02:38 Devolvida à fila", "14:02:39 Voltou a falhar, 2ª vez"]);
+  expect(await detail().findByRole("heading", { name: "Pedido …a571c2e4" })).toBeVisible();
+  expect(lines()).toEqual([
+    "14:02:11 Cobrança falhou",
+    "14:02:38 Cobrança devolvida à fila",
+    "14:02:39 Cobrança voltou a falhar, 2ª vez",
+  ]);
+});
+
+test("from a message to its whole order and back, with the focus going along", async () => {
+  const console = new FakeConsole(failingStatus);
+  console.failure = aFailure;
+  console.order = anOrder;
+  linkTo(messageLink);
+  const { user } = await open(console);
+
+  await user.click(await screen.findByRole("button", { name: "Ver o pedido inteiro" }));
+  expect(await detail().findByText(/cliente-07/)).toHaveTextContent("ainda não cobrado");
+  expect(lines()[0]).toBe("14:02:10 Pedido aceito");
+  expect(screen.getByRole("link", { name: "Abrir o trace no Jaeger" })).toHaveAttribute("href", anOrder.trace);
+  expect(screen.queryByRole("button", { name: "Ver a falha" })).not.toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
+
+  await user.click(button("Voltar à mensagem"));
+  expect(window.location.search).toBe(messageLink);
+  expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
+});
+
+test("somebody asks about an order: from its number to the failure that stopped it", async () => {
+  const console = new FakeConsole(failingStatus);
+  console.failure = aFailure;
+  console.order = anOrder;
+  const { user } = await open(console);
+
+  await user.type(screen.getByRole("textbox", { name: "Pedido" }), `  ${anOrder.id} {Enter}`);
+  expect(screen.getByRole("region", { name: "Detalhe" })).toHaveFocus();
+  await user.click(await screen.findByRole("button", { name: "Ver a falha" }));
+
+  expect(window.location.search).toBe(messageLink);
+  expect(await screen.findByRole("button", { name: "Reenviar esta mensagem" })).toBeEnabled();
+});
+
+test("says so when no order has that number, whatever was typed", async () => {
+  const { user } = await open(new FakeConsole(calmStatus));
+
+  await user.type(screen.getByRole("textbox", { name: "Pedido" }), "a/b{Enter}");
+
+  expect(await screen.findByText("Nenhum pedido tem este número.")).toBeVisible();
+});
+
+test("an order that could not be read shows up by itself as soon as it can", async () => {
+  const { console, user } = await open(new FakeConsole(calmStatus));
+  console.down = true;
+  await user.type(screen.getByRole("textbox", { name: "Pedido" }), `${anOrder.id}{Enter}`);
+  expect(await screen.findByText(/^A order-api não responde/)).toBeVisible();
+
+  console.order = anOrder;
+  console.down = false;
+  await seconds(2);
+
+  expect(await screen.findByText(/cliente-07/)).toBeVisible();
+});
+
+test("an order that stopped without a message can be opened from the headline", async () => {
+  const lost = aCondition({ kind: "lostOrders", subject: anOrder.id, count: 1 });
+  const console = new FakeConsole({ ...calmStatus, conditions: [lost] });
+  console.order = { ...anOrder, events: anOrder.events.slice(0, 1) };
+  const { user } = await open(console);
+
+  await user.click(button("Abrir o pedido"));
+
+  await waitFor(() => expect(lines()).toEqual(["14:02:10 Pedido aceito"]));
+});
+
+test("a scenario says what it did, and the provider says what it charged", async () => {
+  const console = new FakeConsole(calmStatus);
+  console.order = anOrder;
+  console.simulation = { scenario: "normal", ledger: { calls: 0, charged: 0, doubleCharges: 0 } };
+  const { user } = await open(console);
+  const bar = within(await screen.findByRole("region", { name: "Simulação" }));
+  expect(bar.getByText("Extrato do provedor: nenhuma chamada ainda")).toBeVisible();
+
+  console.simulation = { scenario: "lostAnswer", ledger: { calls: 25, charged: 11, doubleCharges: 0 } };
+  await user.click(bar.getByRole("button", { name: "Cobrou, mas a resposta se perdeu" }));
+  expect(console.asked).toEqual([{ path: "/api/simulation", body: { scenario: "lostAnswer" } }]);
+  expect(await bar.findByText("Extrato do provedor: 25 chamadas, 11 cobranças, nenhuma em dobro")).toBeVisible();
+  expect(bar.getByRole("button", { current: true })).toHaveTextContent("Cobrou, mas a resposta se perdeu");
+
+  await user.click(bar.getByRole("button", { name: "Provedor normal" }));
+  await user.click(bar.getByRole("button", { name: "Abrir um dos pedidos" }));
+  expect(window.location.search).toBe(`?order=${anOrder.id}`);
+});
+
+test("without a simulated provider there is no bar, and nobody keeps asking for it", async () => {
+  const { console } = await open(new FakeConsole(calmStatus));
+  await seconds(10);
+
+  expect(screen.queryByText("Simulação")).not.toBeInTheDocument();
+  expect(console.looksAtTheSimulation).toBe(1);
 });

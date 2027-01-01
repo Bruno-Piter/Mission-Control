@@ -9,6 +9,7 @@ export interface Situation {
   sentence: string;
   detail: string;
   command?: string;
+  order?: string;
   /** Short enough for a browser tab. */
   title: string;
 }
@@ -33,7 +34,7 @@ export function situation(status: Status | undefined, lost: boolean): Situation 
   const [worst] = status.conditions;
   if (!worst) return { lamp: "calm", word: "Normal", sentence: "Nada a fazer.", detail: calm(status), title: "" };
 
-  const { sentence, detail, command } = explain(worst, status);
+  const { sentence, detail, command, order } = explain(worst, status);
   const since = `Desde ${clock(worst.since, status.at)} (${duration(worst.since, status.at)})`;
   return {
     lamp: worst.severity,
@@ -41,6 +42,7 @@ export function situation(status: Status | undefined, lost: boolean): Situation 
     sentence,
     detail: detail ? `${since} · ${detail}` : since,
     command,
+    order,
     title: `${severityNames[worst.severity]}: ${label(worst.kind, worst.subject, worst.count)}`,
   };
 }

@@ -11,12 +11,6 @@
   color: var(--ink-2);
 }
 
-.story time {
-  display: inline-block;
-  min-width: 64px;
-  color: var(--ink-3);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

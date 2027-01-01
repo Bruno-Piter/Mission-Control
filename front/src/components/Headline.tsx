@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Status } from "../api";
 import { label } from "../text/conditions";
 import type { Situation } from "../text/situation";
+import { go } from "../usePlace";
 import css from "./Headline.module.css";
 import { Mark } from "./Mark";
 
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export function Headline({ situation, status, retry }: Props) {
-  const { lamp, word, sentence, detail, command } = situation;
+  const { lamp, word, sentence, detail, command, order } = situation;
   const others = lamp === "lost" ? [] : (status?.conditions.slice(1) ?? []);
 
   return (
@@ -30,6 +31,11 @@ export function Headline({ situation, status, retry }: Props) {
           </button>
         )}
         {command && <Command key={command} text={command} />}
+        {order && (
+          <button type="button" onClick={() => go({ order })}>
+            Abrir o pedido
+          </button>
+        )}
         {others.length > 0 && (
           <ul aria-label="Também agora">
             {others.map(({ kind, subject, count, severity }) => (

@@ -1,4 +1,4 @@
-import type { Condition, FailureGroup, Resend, Status } from "../src/api";
+import type { Condition, FailureDetail, FailureGroup, OrderEvent, OrderStory, Resend, Status } from "../src/api";
 
 /** Local time, so the tests read the same in any time zone. */
 export const at = (hour: number, minute = 0, second = 0, day = 4) =>
@@ -42,6 +42,48 @@ export const aResend = (over: Partial<Resend> = {}): Resend => ({
   failedAgain: 0,
   ...over,
 });
+
+export const aFailure: FailureDetail = {
+  id: "failure-1",
+  queue: "billing-ordercreated",
+  messageKey: "key",
+  messageType: "OrderCreated",
+  orderId: "0192f6a0-0000-7000-8000-0000a571c2e4",
+  amount: 120,
+  status: "open",
+  errorType: "UnexpectedProviderAnswerException",
+  errorMessage: "The provider answered 200 without a known status.",
+  stackTrace: null,
+  traceId: null,
+  body: "{}",
+  headers: {},
+  events: [
+    { at: at(14, 2, 11), kind: "failed", detail: null },
+    { at: at(14, 2, 38), kind: "resent", detail: null },
+    { at: at(14, 2, 39), kind: "failed", detail: null },
+  ],
+};
+
+export const anEvent = (kind: OrderEvent["kind"], over: Partial<OrderEvent> = {}): OrderEvent => ({
+  at: at(14, 2),
+  kind,
+  detail: null,
+  failure: null,
+  ...over,
+});
+
+/** The order of that failure, from the beginning. */
+export const anOrder: OrderStory = {
+  id: "0192f6a0-0000-7000-8000-0000a571c2e4",
+  customerId: "cliente-07",
+  amount: 120,
+  status: "accepted",
+  trace: "http://localhost:16686/trace/4bf92f3577b34da6a3ce929d0e0e4736",
+  events: [
+    anEvent("accepted", { at: at(14, 2, 10) }),
+    ...aFailure.events.map((event) => ({ ...event, failure: aFailure })),
+  ],
+};
 
 /** All well, with nothing ever having gone wrong. */
 export const calmStatus: Status = {

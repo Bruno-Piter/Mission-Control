@@ -5,16 +5,17 @@ import {
   type FailureDetail,
   type GroupKey,
   getFailure,
+  NotFound,
   resendMessage,
   type Status,
 } from "../api";
 import { refusal } from "../text/errors";
-import { clock, money, shortId } from "../text/format";
-import { story } from "../text/story";
+import { money, shortId } from "../text/format";
 import { useAction } from "../useAction";
-import { go } from "../usePlace";
+import { go, openOrder } from "../usePlace";
 import { DiscardButton } from "./DiscardButton";
 import css from "./MessagePanel.module.css";
+import { Story } from "./Story";
 
 interface Props {
   id: string;
@@ -24,7 +25,7 @@ interface Props {
 }
 
 export function MessagePanel({ id, group, status, lost }: Props) {
-  const { data: failure, isError } = useQuery({
+  const { data: failure, error } = useQuery({
     queryKey: ["failure", id],
     queryFn: ({ signal }) => getFailure(id, signal),
     refetchInterval: 2_000,
@@ -36,7 +37,13 @@ export function MessagePanel({ id, group, status, lost }: Props) {
         Voltar ao grupo
       </button>
       {failure && <Message failure={failure} status={status} lost={lost} />}
-      {isError && !failure && <p>O console não encontrou esta mensagem.</p>}
+      {error && !failure && (
+        <p>
+          {error instanceof NotFound
+            ? "O console não tem esta mensagem."
+            : "O console não conseguiu ler a mensagem e continua tentando."}
+        </p>
+      )}
     </>
   );
 }
@@ -47,13 +54,14 @@ function Message({ failure, status, lost }: { failure: FailureDetail; status: St
   const brokerDown = status.conditions.some(({ kind }) => kind === "brokerDown");
   const busy = lost || resend.isPending || discard.isPending;
   const error = resend.error ?? discard.error;
+  const { orderId } = failure;
 
   return (
     <>
       <h2 className={css.title}>
-        {failure.orderId ? (
+        {orderId ? (
           <>
-            Pedido <code translate="no">{shortId(failure.orderId)}</code>
+            Pedido <code translate="no">{shortId(orderId)}</code>
           </>
         ) : (
           "Mensagem sem pedido"
@@ -63,14 +71,12 @@ function Message({ failure, status, lost }: { failure: FailureDetail; status: St
         <code translate="no">{failure.messageType}</code>
         {failure.amount !== null && ` · ${money(failure.amount)}`}
       </p>
-
-      <ol className={css.story}>
-        {story(failure).map(({ at, text }) => (
-          <li key={`${at} ${text}`}>
-            <time dateTime={at}>{clock(at, status.at)}</time> {text}
-          </li>
-        ))}
-      </ol>
+      <Story events={failure.events.map((event) => ({ ...event, failure }))} now={status.at} />
+      {orderId && (
+        <button type="button" className="link" onClick={() => openOrder(orderId)}>
+          Ver o pedido inteiro
+        </button>
+      )}
 
       {(failure.status === "open" || failure.status === "resent") && (
         <div className={css.actions}>

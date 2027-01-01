@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using ServiceDefaults;
 
@@ -11,13 +12,13 @@ public static class SimulatorHost
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        builder.AddTelemetry("payment-simulator");
+        builder.AddTelemetry("payment-simulator", polled: "/simulation");
         builder.Services.AddHealthChecks();
         builder.Services.AddSingleton(new Switchboard());
         builder.Services.AddSingleton(services =>
             new Ledger(services.GetRequiredService<IConfiguration>().GetValue<bool>("IgnoreKeys")));
         builder.Services.ConfigureHttpJsonOptions(json =>
-            json.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+            json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
         configure?.Invoke(builder);
 
         var app = builder.Build();

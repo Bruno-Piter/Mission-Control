@@ -87,7 +87,7 @@ public sealed class Sandbox : IAsyncDisposable
         Action<WebApplicationBuilder>? configure = null, Wire? broker = null, Wire? database = null, Wire? management = null)
     {
         var settings = Settings("console", broker, database);
-        foreach (var service in new[] { "OrderApi", "BillingWorker", "NotifierWorker" })
+        foreach (var service in new[] { "OrderApi", "BillingWorker", "NotifierWorker", "PaymentSimulator" })
             settings[$"Services:{service}"] = _addresses.GetValueOrDefault(service, Nowhere);
         if (management is not null)
             settings["RabbitMQ:Management"] = $"http://{Wire.Host}:{management.Port}";
