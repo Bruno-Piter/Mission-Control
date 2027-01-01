@@ -1,0 +1,50 @@
+.stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--hairline);
+}
+
+.stages li {
+  min-height: 84px;
+  padding: 11px 16px;
+}
+
+.stages li + li {
+  border-left: 1px solid var(--hairline);
+}
+
+.stages code {
+  margin-left: 4px;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.numbers {
+  color: var(--ink-2);
+}
+
+.numbers b {
+  color: var(--ink);
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .stages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stages li {
+    min-height: 0;
+    padding: 8px 16px;
+  }
+
+  .stages li + li {
+    border-top: 1px solid var(--hairline);
+    border-left: 0;
+  }
+}

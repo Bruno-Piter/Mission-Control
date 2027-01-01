@@ -1,0 +1,22 @@
+:root {
+  color-scheme: dark;
+
+  --bg: oklch(18.5% 0.005 95);
+  --panel: oklch(22.2% 0.006 95);
+  --hover: oklch(26.2% 0.007 95);
+  --selected: oklch(30% 0.009 95);
+  --hairline: oklch(33.5% 0.008 95);
+  --outline: oklch(59% 0.01 95);
+  --ink: oklch(93% 0.008 95);
+  --ink-2: oklch(76.5% 0.01 95);
+  --ink-3: oklch(68% 0.01 95);
+
+  /* The only three colours: it will not come back by itself, it will, and it is being resent.
+     With nothing to do there is no colour at all, so there is no green either. */
+  --fault: oklch(69% 0.185 28);
+  --caution: oklch(82% 0.155 80);
+  --active: oklch(76% 0.11 232);
+
+  --sans: "B612", system-ui, sans-serif;
+  --mono: "B612 Mono", ui-monospace, monospace;
+}

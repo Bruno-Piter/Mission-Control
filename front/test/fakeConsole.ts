@@ -1,0 +1,40 @@
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import type { FailureDetail, FailureItem, Status } from "../src/api";
+
+export const server = setupServer();
+
+/** An admin-api whose state the test can change while the page is open. */
+export class FakeConsole {
+  /** What the page asked it to do, as "path body". */
+  readonly asked: { path: string; body: unknown }[] = [];
+  messages: FailureItem[] = [];
+  failure?: FailureDetail;
+  /** How it answers an action: with a status, or "silence" when the connection is lost. */
+  answers: number | "silence" = 202;
+  down = false;
+  /** Keeps answering, always with the same look. */
+  stuck = false;
+
+  constructor(public status: Status) {
+    let looks = 0;
+    server.use(
+      http.get("/api/status", () => {
+        if (this.down) return new HttpResponse(null, { status: 502 });
+        if (!this.stuck) looks++;
+        return HttpResponse.json({ ...this.status, at: new Date(Date.parse(this.status.at) + looks).toISOString() });
+      }),
+      http.get("/api/failures/messages", () =>
+        HttpResponse.json({ total: this.messages.length, messages: this.messages }),
+      ),
+      http.get("/api/failures/:id", () =>
+        this.failure ? HttpResponse.json(this.failure) : new HttpResponse(null, { status: 404 }),
+      ),
+      http.post("/api/*", async ({ request }) => {
+        this.asked.push({ path: new URL(request.url).pathname, body: await request.json() });
+        if (this.answers === "silence") return HttpResponse.error();
+        return HttpResponse.json({ id: "resend-1", requested: 1 }, { status: this.answers });
+      }),
+    );
+  }
+}

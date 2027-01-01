@@ -1,0 +1,46 @@
+import type { Severity, Status } from "../api";
+import { calm, explain, label, severityNames } from "./conditions";
+import { clock, duration } from "./format";
+
+export interface Situation {
+  lamp: Severity | "calm" | "lost";
+  /** Inside the lamp. */
+  word: string;
+  sentence: string;
+  detail: string;
+  command?: string;
+  /** Short enough for a browser tab. */
+  title: string;
+}
+
+export function situation(status: Status | undefined, lost: boolean): Situation {
+  if (lost) {
+    return {
+      lamp: "lost",
+      word: "Sem dados",
+      sentence: status
+        ? `Sem contato com o console desde ${clock(status.at, status.at)}.`
+        : "O console ainda não respondeu.",
+      detail: status
+        ? "O que está abaixo é dessa hora. As ações voltam quando ele responder."
+        : "A admin-api pode estar subindo.",
+      title: "Sem dados",
+    };
+  }
+
+  if (!status) return { lamp: "calm", word: "Lendo", sentence: "Lendo a situação.", detail: "", title: "" };
+
+  const [worst] = status.conditions;
+  if (!worst) return { lamp: "calm", word: "Normal", sentence: "Nada a fazer.", detail: calm(status), title: "" };
+
+  const { sentence, detail, command } = explain(worst, status);
+  const since = `Desde ${clock(worst.since, status.at)} (${duration(worst.since, status.at)})`;
+  return {
+    lamp: worst.severity,
+    word: severityNames[worst.severity],
+    sentence,
+    detail: detail ? `${since} · ${detail}` : since,
+    command,
+    title: `${severityNames[worst.severity]}: ${label(worst.kind, worst.subject, worst.count)}`,
+  };
+}

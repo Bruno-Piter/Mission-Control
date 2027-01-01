@@ -1,0 +1,108 @@
+.headline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 8px 16px;
+}
+
+.lamp {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 104px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.calm {
+  border-color: var(--outline);
+  background: var(--panel);
+  color: var(--ink-3);
+}
+
+.lost {
+  border-color: var(--outline);
+  background: repeating-linear-gradient(135deg, var(--hairline) 0 2px, transparent 2px 6px);
+  color: var(--ink-2);
+}
+
+.fault,
+.caution,
+.active {
+  color: var(--bg);
+}
+
+.fault {
+  background: var(--fault);
+}
+
+.caution {
+  background: var(--caution);
+}
+
+.active {
+  background: var(--active);
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+}
+
+.what h1 {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.what p {
+  min-height: 20px;
+  color: var(--ink-2);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 4px;
+  color: var(--ink-2);
+}
+
+.side li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.command code {
+  padding: 3px 8px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .headline {
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 12px 16px;
+  }
+
+  .what {
+    flex-basis: 100%;
+  }
+
+  .side {
+    align-items: start;
+  }
+}

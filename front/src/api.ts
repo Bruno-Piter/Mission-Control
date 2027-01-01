@@ -1,0 +1,184 @@
+export type Severity = "fault" | "caution" | "active";
+
+export type ConditionKind =
+  | "databaseDown"
+  | "brokerDown"
+  | "serviceDown"
+  | "failures"
+  | "lostOrders"
+  | "waiting"
+  | "disconnected"
+  | "unreadFailures"
+  | "eventsNotSent"
+  | "resending";
+
+export interface Condition {
+  kind: ConditionKind;
+  severity: Severity;
+  /** The service, queue or order it is about. */
+  subject: string;
+  count: number;
+  since: string;
+  /** The type of the error that keeps messages waiting. */
+  reason: string | null;
+}
+
+export interface Stage {
+  service: string;
+  queue: string;
+  alive: boolean;
+  /** Null when the broker could not be asked. */
+  ready: number | null;
+  inProgress: number | null;
+  waiting: { since: string; reason: string } | null;
+}
+
+export interface OrdersLine {
+  accepted: number;
+  charged: number;
+  declined: number;
+  failing: number;
+  discarded: number;
+  waiting: number;
+  eventsToSend: number;
+}
+
+export interface FailureGroup {
+  queue: string;
+  errorType: string;
+  open: number;
+  /** Back in the queue, with no result yet. */
+  resent: number;
+  firstFailedAt: string;
+  lastFailedAt: string;
+  amount: number;
+}
+
+export interface Occurrence {
+  kind: ConditionKind;
+  severity: Severity;
+  subject: string;
+  startedAt: string;
+  endedAt: string | null;
+  count: number;
+}
+
+export interface Resend {
+  id: string;
+  queue: string;
+  errorType: string;
+  requestedAt: string;
+  finishedAt: string | null;
+  requested: number;
+  sent: number;
+  refused: number;
+  skipped: number;
+  stopped: number;
+  done: number;
+  failedAgain: number;
+}
+
+export type DiscardReason = "solvedElsewhere" | "testData" | "noLongerNeeded" | "invalidMessage";
+
+export interface Discard {
+  id: string;
+  queue: string;
+  errorType: string;
+  count: number;
+  reason: DiscardReason;
+  discardedAt: string;
+  restoredAt: string | null;
+}
+
+/** One look at the whole system. Null always means "could not look", never "nothing there". */
+export interface Status {
+  at: string;
+  /** Worst first. */
+  conditions: Condition[];
+  stages: Stage[];
+  orders: OrdersLine | null;
+  groups: FailureGroup[] | null;
+  history: { occurrences: Occurrence[]; resends: Resend[]; discards: Discard[] } | null;
+}
+
+export type FailureStatus = "open" | "resent" | "done" | "discarded";
+
+export interface FailureItem {
+  id: string;
+  orderId: string | null;
+  amount: number | null;
+  status: FailureStatus;
+  timesFailed: number;
+  firstFailedAt: string;
+  lastFailedAt: string;
+}
+
+export interface FailureDetail {
+  id: string;
+  queue: string;
+  messageKey: string;
+  messageType: string;
+  orderId: string | null;
+  amount: number | null;
+  status: FailureStatus;
+  errorType: string;
+  errorMessage: string;
+  stackTrace: string | null;
+  traceId: string | null;
+  body: string;
+  headers: Record<string, string | null>;
+  events: { at: string; kind: "failed" | "resent" | "done" | "discarded" | "restored"; detail: string | null }[];
+}
+
+export type GroupKey = Pick<FailureGroup, "queue" | "errorType">;
+
+/** Something changed since the sample that the person decided on. */
+export class Conflict extends Error {}
+
+export const getStatus = (signal: AbortSignal) => read<Status>("/api/status", signal);
+
+export const getMessages = ({ queue, errorType }: GroupKey, signal: AbortSignal) =>
+  read<{ total: number; messages: FailureItem[] }>(
+    `/api/failures/messages?${new URLSearchParams({ queue, errorType })}`,
+    signal,
+  );
+
+export const getFailure = (id: string, signal: AbortSignal) => read<FailureDetail>(`/api/failures/${id}`, signal);
+
+/** Takes the group as it was on screen. What failed after that is not part of the decision. */
+export const resendGroup = ({ queue, errorType, lastFailedAt }: FailureGroup, limit?: number) =>
+  post<{ id: string; requested: number }>("/api/resends", { queue, errorType, upTo: lastFailedAt, limit });
+
+export const resendMessage = (id: string) => post<{ id: string }>(`/api/failures/${id}/resend`);
+
+export const stopResend = (id: string) => post(`/api/resends/${id}/stop`);
+
+export const discardGroup = ({ queue, errorType, lastFailedAt }: FailureGroup, reason: DiscardReason) =>
+  post<{ id: string; count: number }>("/api/discards", { queue, errorType, upTo: lastFailedAt, reason });
+
+export const discardMessage = (id: string, reason: DiscardReason) => post(`/api/failures/${id}/discard`, { reason });
+
+export const restoreDiscard = (id: string) => post(`/api/discards/${id}/restore`);
+
+const PATIENCE = 5_000;
+
+async function read<T>(path: string, signal: AbortSignal): Promise<T> {
+  return answer(await fetch(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE)]) }));
+}
+
+async function post<T>(path: string, body: unknown = {}): Promise<T> {
+  return answer(
+    await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PATIENCE),
+    }),
+  );
+}
+
+async function answer<T>(response: Response): Promise<T> {
+  if (response.status === 409) throw new Conflict();
+  if (!response.ok) throw new Error(`${response.url} answered ${response.status}`);
+  return response.status === 204 ? (undefined as T) : response.json();
+}

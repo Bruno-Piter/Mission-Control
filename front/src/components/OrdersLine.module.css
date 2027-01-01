@@ -1,0 +1,13 @@
+.line {
+  padding: 6px 16px;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+}
+
+.line b {
+  color: var(--ink);
+}
+
+.line span {
+  white-space: nowrap;
+}

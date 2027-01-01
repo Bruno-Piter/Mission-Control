@@ -1,0 +1,20 @@
+.fault,
+.caution,
+.active {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  fill: currentColor;
+}
+
+.fault {
+  color: var(--fault);
+}
+
+.caution {
+  color: var(--caution);
+}
+
+.active {
+  color: var(--active);
+}

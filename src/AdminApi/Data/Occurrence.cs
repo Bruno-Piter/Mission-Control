@@ -14,4 +14,6 @@ public sealed class Occurrence
 
     /// <summary>The highest it got to while it lasted.</summary>
     public int Count { get; set; }
+
+    public Severity Severity => Kind.Severity();
 }

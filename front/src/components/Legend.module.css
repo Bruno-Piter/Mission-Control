@@ -1,0 +1,13 @@
+.title {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  color: var(--ink-2);
+}

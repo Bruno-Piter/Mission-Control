@@ -1,0 +1,115 @@
+.groups {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.groups th,
+.groups td {
+  padding: 4px 8px;
+  text-align: right;
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.groups thead th {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.groups th:first-child {
+  padding-left: 16px;
+  text-align: left;
+}
+
+.groups td:last-child,
+.groups th:last-child {
+  padding-right: 16px;
+}
+
+.groups thead th:nth-child(2) {
+  width: 44px;
+}
+
+.groups thead th:nth-child(3),
+.groups thead th:nth-child(4) {
+  width: 75px;
+}
+
+.groups thead th:nth-child(5) {
+  width: 110px;
+}
+
+.groups tbody tr {
+  position: relative;
+  border-top: 1px solid var(--hairline);
+}
+
+@media (hover: hover) {
+  .groups tbody tr:hover {
+    background: var(--hover);
+  }
+}
+
+.groups tbody tr[aria-current] {
+  background: var(--selected);
+}
+
+.groups button {
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.groups button span {
+  display: flex;
+  align-items: center;
+  height: 20px;
+}
+
+/* The whole row is the button. */
+.groups button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.groups button:focus-visible {
+  outline: none;
+}
+
+.groups button:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.groups :is(code, small) {
+  margin-left: 18px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.groups code + small {
+  margin-left: 8px;
+}
+
+.empty {
+  padding: 4px 16px 12px;
+  color: var(--ink-2);
+}
+
+@media (max-width: 900px) {
+  .extra {
+    display: none;
+  }
+
+  .groups th,
+  .groups td {
+    padding-block: 8px;
+  }
+}

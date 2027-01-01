@@ -1,0 +1,22 @@
+.history li {
+  display: grid;
+  grid-template-columns: auto 10px 1fr;
+  gap: 8px;
+  padding: 4px 16px;
+  color: var(--ink-2);
+}
+
+.history time {
+  color: var(--ink-3);
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  height: 20px;
+}
+
+.empty {
+  padding: 4px 16px;
+  color: var(--ink-2);
+}

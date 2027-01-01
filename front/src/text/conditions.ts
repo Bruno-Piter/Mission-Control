@@ -1,0 +1,186 @@
+import type { Condition, ConditionKind, Occurrence, Severity, Status } from "../api";
+import { clock, count, duration, money } from "./format";
+
+export const stageNames: Record<string, string> = {
+  "order-api": "Pedidos",
+  "billing-worker": "Cobrança",
+  "notifier-worker": "Aviso ao cliente",
+};
+
+export const severityNames: Record<Severity, string> = {
+  fault: "Falha",
+  caution: "Atenção",
+  active: "Em curso",
+};
+
+/** What each queue carries: one, many, and how "alone" agrees with it. */
+const contents: Record<string, [one: string, many: string, alone: string]> = {
+  "orders-progress": ["atualização de pedido", "atualizações de pedido", "sozinha"],
+  "billing-ordercreated": ["cobrança", "cobranças", "sozinha"],
+  "notifier-billingcompleted": ["aviso", "avisos", "sozinho"],
+};
+
+const contentOf = (queue: string) => contents[queue] ?? ["mensagem", "mensagens", "sozinha"];
+
+/** "12 cobranças", "1 aviso". */
+export function messages(queue: string, amount: number) {
+  const [one, many] = contentOf(queue);
+  return count(amount, one, many);
+}
+
+/** Names a condition in the tab and in the history, where there is no room for a sentence. */
+export function label(kind: ConditionKind, subject: string, amount: number): string {
+  switch (kind) {
+    case "databaseDown":
+      return "PostgreSQL sem resposta";
+    case "brokerDown":
+      return "RabbitMQ sem resposta";
+    case "serviceDown":
+      return `${subject} fora do ar`;
+    case "failures":
+      return `${messages(subject, amount)} ${amount === 1 ? "falhou" : "falharam"}`;
+    case "lostOrders":
+      return `${count(amount, "pedido parado", "pedidos parados")} sem mensagem na fila`;
+    case "waiting":
+      return `${stageNames[subject] ?? subject} em espera`;
+    case "disconnected":
+      return `${subject} sem ler a fila`;
+    case "unreadFailures":
+      return "Falhas que o console ainda não leu";
+    case "eventsNotSent":
+      return "Eventos que o RabbitMQ não aceitou";
+    case "resending":
+      return `${count(amount, "mensagem", "mensagens")} a caminho`;
+  }
+}
+
+export interface Words {
+  sentence: string;
+  /** Follows "desde quando" on the second line. */
+  detail?: string;
+  /** What brings it back, ready to paste. */
+  command?: string;
+}
+
+export function explain(condition: Condition, status: Status): Words {
+  const { kind, subject, count: amount, reason } = condition;
+
+  switch (kind) {
+    case "databaseDown":
+      return {
+        sentence: "O PostgreSQL não responde.",
+        detail: "falhas e histórico ficam sem leitura até ele voltar",
+        command: start("postgres"),
+      };
+
+    case "brokerDown":
+      return {
+        sentence: "O RabbitMQ não responde.",
+        detail:
+          amount > 0
+            ? `pedidos continuam entrando: ${count(amount, "evento guardado", "eventos guardados")} no banco`
+            : "pedidos continuam entrando e ficam guardados no banco",
+        command: start("rabbitmq"),
+      };
+
+    case "serviceDown":
+      return {
+        sentence: `${subject} está fora do ar.`,
+        detail:
+          subject === "order-api" ? "nenhum pedido novo é aceito" : amount > 0 ? messagesWaiting(amount) : undefined,
+        command: start(subject),
+      };
+
+    case "failures": {
+      const [, , alone] = contentOf(subject);
+      const value = (status.groups ?? [])
+        .filter((group) => group.queue === subject)
+        .reduce((sum, group) => sum + group.amount, 0);
+      return {
+        sentence:
+          amount === 1
+            ? `1 ${contentOf(subject)[0]} falhou e não volta ${alone}.`
+            : `${messages(subject, amount)} falharam e não voltam ${alone}s.`,
+        detail: value > 0 ? money(value) : undefined,
+      };
+    }
+
+    case "lostOrders":
+      return {
+        sentence: `${label(kind, subject, amount)}.`,
+        detail: "não há o que reenviar: a mensagem se perdeu antes de chegar a uma fila",
+      };
+
+    case "waiting":
+      return {
+        sentence: `${stageNames[subject] ?? subject} esperando ${waitedFor(reason)}.`,
+        detail: `${amount > 0 ? `${messagesWaiting(amount)}; ` : ""}segue sozinha quando ele responder`,
+      };
+
+    case "disconnected":
+      return {
+        sentence: `${subject} não está lendo a fila.`,
+        detail: `o processo responde e tenta reconectar sozinho${amount > 0 ? `; ${messagesWaiting(amount)}` : ""}`,
+      };
+
+    case "unreadFailures":
+      return {
+        sentence: "Há falhas que o console ainda não leu.",
+        detail: count(amount, "mensagem na fila de erro", "mensagens na fila de erro"),
+      };
+
+    case "eventsNotSent":
+      return {
+        sentence: `${count(amount, "evento ainda não entrou", "eventos ainda não entraram")} na fila.`,
+        detail: "salvos junto com os pedidos; saem quando houver uma fila para receber",
+      };
+
+    case "resending":
+      return resending(status, amount);
+  }
+}
+
+/** The same thing in two or three words, for the stage where it happens. */
+export function stageState({ kind, count: amount, reason }: Condition): string {
+  switch (kind) {
+    case "serviceDown":
+      return "fora do ar";
+    case "waiting":
+      return `esperando ${waitedFor(reason)}`;
+    case "disconnected":
+      return "não está lendo a fila";
+    case "eventsNotSent":
+      return "sem fila para receber";
+    default:
+      return `${amount} ${amount === 1 ? "falhou" : "falharam"}`;
+  }
+}
+
+/** The line under "nothing to do": the last failure, if there was one. */
+export function calm(status: Status): string {
+  if (status.orders?.accepted === 0) return "Nenhum pedido ainda.";
+
+  const last = status.history?.occurrences.find((past) => past.severity === "fault" && past.endedAt);
+  return last?.endedAt
+    ? `Última falha às ${clock(last.startedAt, status.at)}: ${label(last.kind, last.subject, last.count)}. ${lasted(last)}.`
+    : "Nenhuma falha no histórico.";
+}
+
+export const lasted = ({ startedAt, endedAt }: Occurrence) =>
+  endedAt ? `Durou ${duration(startedAt, endedAt)}` : "Ainda em aberto";
+
+function resending(status: Status, amount: number): Words {
+  const running = status.history?.resends.find((resend) => !resend.finishedAt);
+  return running
+    ? { sentence: `${running.sent} de ${running.requested} devolvidas à fila.` }
+    : { sentence: `${count(amount, "mensagem devolvida", "mensagens devolvidas")} à fila, sem resultado ainda.` };
+}
+
+const start = (service: string) => `docker compose up -d ${service}`;
+
+const messagesWaiting = (amount: number) => `${count(amount, "mensagem espera", "mensagens esperam")} na fila`;
+
+const waitedFor = (reason: string | null) =>
+  reason === "ProviderUnavailableException" || reason === "ChargeOutcomeUnknownException"
+    ? "o provedor de pagamento"
+    : "o banco de dados";

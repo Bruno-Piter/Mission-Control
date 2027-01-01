@@ -39,21 +39,15 @@ public static class AdminHost
         builder.Services.AddProblemDetails();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
-        builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
-            .WithOrigins("http://localhost:5173")
-            .AllowAnyHeader()
-            .AllowAnyMethod()));
         configure?.Invoke(builder);
 
         var app = builder.Build();
         app.UseExceptionHandler();
-        app.UseCors();
         app.MapHealth();
         app.MapGet("/api/status", (Sampler sampler) => sampler.Latest);
         app.MapFailures();
         app.MapResends();
         app.MapDiscards();
-        app.MapGet("/queues", (ManagementApi management, CancellationToken cancel) => management.Queues(cancel));
         return app;
     }
 

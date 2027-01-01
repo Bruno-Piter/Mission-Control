@@ -1,0 +1,224 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  type DiscardReason,
+  discardGroup,
+  type FailureGroup,
+  type GroupKey,
+  getMessages,
+  type Resend,
+  resendGroup,
+  type Status,
+  stopResend,
+} from "../api";
+import { guidance, refusal } from "../text/errors";
+import { clock, count, isAfter, money, shortId } from "../text/format";
+import { outcome } from "../text/resends";
+import { useAction } from "../useAction";
+import { go } from "../usePlace";
+import { DiscardButton } from "./DiscardButton";
+import css from "./GroupPanel.module.css";
+import { sameGroup } from "./GroupTable";
+import { Discarded } from "./History";
+import { ResendDialog } from "./ResendDialog";
+
+interface Props {
+  selected: GroupKey;
+  status: Status;
+  lost: boolean;
+}
+
+export function GroupPanel({ selected, status, lost }: Props) {
+  const group = status.groups?.find((candidate) => sameGroup(candidate, selected));
+  const resend = status.history?.resends.find((candidate) => sameGroup(candidate, selected));
+  const discard = status.history?.discards.find((candidate) => sameGroup(candidate, selected) && !candidate.restoredAt);
+  const discardIsNews = discard && (!group || isAfter(discard.discardedAt, group.lastFailedAt));
+  const { title, what, next } = guidance(selected.errorType);
+  const settled = status.groups !== null && !group;
+
+  return (
+    <>
+      <h2 className={css.title}>{title}</h2>
+      <p className={css.where}>
+        <code translate="no">{selected.queue}</code> <code translate="no">{selected.errorType}</code>
+      </p>
+      {!settled && (
+        <>
+          <p>{what}</p>
+          <p>{next}</p>
+        </>
+      )}
+      {group && (
+        <p className={css.facts}>
+          {count(group.open, "aberta", "abertas")}
+          {group.resent > 0 && `, ${group.resent} a caminho`} · {money(group.amount)} · desde{" "}
+          {clock(group.firstFailedAt, status.at)}
+        </p>
+      )}
+      {settled && <p>Nenhuma falha aberta neste grupo.</p>}
+
+      {resend && !resend.finishedAt && <Progress resend={resend} lost={lost} />}
+      {group && group.open > 0 && (!resend || resend.finishedAt) && (
+        <Actions group={group} last={resend} status={status} lost={lost} />
+      )}
+      {resend?.finishedAt && (
+        <p className={css.result}>
+          Reenvio das {clock(resend.requestedAt, status.at)}: {outcome(resend)}.
+        </p>
+      )}
+      {discardIsNews && (
+        <div className={css.result}>
+          <Discarded discard={discard} now={status.at} lost={lost} />
+        </div>
+      )}
+
+      {group && <Messages group={group} now={status.at} />}
+      {settled && (
+        <button type="button" className={css.close} onClick={() => go({})}>
+          Fechar
+        </button>
+      )}
+    </>
+  );
+}
+
+interface ActionsProps {
+  group: FailureGroup;
+  last?: Resend;
+  status: Status;
+  lost: boolean;
+}
+
+function Actions({ group, last, status, lost }: ActionsProps) {
+  const [asking, setAsking] = useState<FailureGroup>();
+  const resend = useAction(({ of, limit }: { of: FailureGroup; limit?: number }) => resendGroup(of, limit));
+  const discard = useAction(({ of, reason }: { of: FailureGroup; reason: DiscardReason }) => discardGroup(of, reason));
+
+  const brokerDown = status.conditions.some(({ kind }) => kind === "brokerDown");
+  // Accepted, and the last sample is from before that.
+  // Ids grow with time, so a later one also proves that the sample is newer.
+  const starting = resend.isSuccess && !status.history?.resends.some(({ id }) => id >= resend.data.id);
+  const busy = lost || resend.isPending || discard.isPending || starting;
+  // The filled button is the next step, and that is only "everything" once one of them went
+  // through and nothing else failed since.
+  const tested =
+    last !== undefined && last.done > 0 && last.failedAgain === 0 && isAfter(last.requestedAt, group.lastFailedAt);
+  const error = resend.error ?? discard.error;
+
+  const send = (of: FailureGroup, limit?: number) => {
+    setAsking(undefined);
+    // What was only shown is now being worked on, so it stays open when it is settled.
+    go({ queue: group.queue, error: group.errorType });
+    resend.mutate({ of, limit });
+  };
+
+  return (
+    <>
+      <div className={css.actions}>
+        {group.open > 1 && (
+          <button
+            type="button"
+            className={tested ? "" : "main"}
+            disabled={busy || brokerDown}
+            onClick={() => send(group, 1)}
+          >
+            Reenviar 1 para testar
+          </button>
+        )}
+        <button
+          type="button"
+          className={tested || group.open === 1 ? "main" : ""}
+          disabled={busy || brokerDown}
+          onClick={() => (group.open === 1 ? send(group) : setAsking(group))}
+        >
+          Reenviar {count(group.open, "mensagem", "mensagens")}
+        </button>
+        <DiscardButton
+          target={group}
+          question={({ open }) => `Por que descartar ${count(open, "mensagem", "mensagens")}?`}
+          disabled={busy}
+          discard={(of, reason) => {
+            go({ queue: group.queue, error: group.errorType });
+            discard.mutate({ of, reason });
+          }}
+        />
+      </div>
+      {brokerDown && <p>Reenviar depende do RabbitMQ, que não responde agora.</p>}
+      {error && (
+        <p role="alert" className={css.result}>
+          {refusal(error)}
+        </p>
+      )}
+      {asking && (
+        <ResendDialog
+          group={asking}
+          last={last}
+          now={status.at}
+          confirm={() => send(asking)}
+          close={() => setAsking(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+function Progress({ resend, lost }: { resend: Resend; lost: boolean }) {
+  const stop = useAction(() => stopResend(resend.id));
+  const { sent, refused, skipped, requested } = resend;
+
+  return (
+    <div className={css.progress}>
+      <p id={resend.id}>
+        {sent} de {requested} devolvidas à fila
+      </p>
+      <progress value={sent + refused + skipped} max={requested} aria-labelledby={resend.id} />
+      <button type="button" disabled={lost || stop.isPending} onClick={() => stop.mutate()}>
+        Parar
+      </button>
+      {stop.error && <p role="alert">{refusal(stop.error)}</p>}
+    </div>
+  );
+}
+
+function Messages({ group, now }: { group: FailureGroup; now: string }) {
+  const { queue, errorType, open, resent, lastFailedAt } = group;
+  const { data } = useQuery({
+    // Looks again when the group changed, and only then.
+    queryKey: ["messages", queue, errorType, open, resent, lastFailedAt],
+    queryFn: ({ signal }) => getMessages(group, signal),
+    placeholderData: keepPreviousData,
+  });
+  if (!data) return null;
+
+  return (
+    <table className={css.messages}>
+      <caption>
+        {data.total > data.messages.length
+          ? `As ${data.messages.length} mais antigas de ${data.total} mensagens`
+          : "Mensagens, da mais antiga para a mais nova"}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Pedido</th>
+          <th scope="col">Valor</th>
+          <th scope="col">Falhou</th>
+          <th scope="col">Última</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.messages.map((message) => (
+          <tr key={message.id}>
+            <th scope="row">
+              <button type="button" onClick={() => go({ queue, error: errorType, message: message.id })}>
+                {message.orderId ? <code translate="no">{shortId(message.orderId)}</code> : "sem pedido"}
+              </button>
+            </th>
+            <td>{message.amount === null ? "–" : money(message.amount)}</td>
+            <td>{message.status === "resent" ? "a caminho" : count(message.timesFailed, "vez", "vezes")}</td>
+            <td>{clock(message.lastFailedAt, now)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

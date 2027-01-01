@@ -1,0 +1,25 @@
+.bar {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.note {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.at {
+  margin-left: auto;
+  color: var(--ink-2);
+}
+
+@media (max-width: 480px) {
+  .note {
+    display: none;
+  }
+}

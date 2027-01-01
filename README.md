@@ -4,8 +4,8 @@ Plataforma de **integração com microsserviços** .NET 10 que demonstra:
 - **Mensageria** com RabbitMQ + MassTransit
 - **Idempotência** no consumidor de billing (PostgreSQL/EF Core)
 - **Observabilidade** com OpenTelemetry + Jaeger
-- **Admin API** para listar filas e **reprocessar DLQ**
-- **Dashboard React** para operar (criar pedidos, monitorar filas e reprocessar DLQ) + experiência do usuário mais fluida
+- **Admin API** que guarda as mensagens que falharam, reenvia e diz o que parou
+- **Console React** para quem está de plantão: o que parou, desde quando e o que fazer
 
 
 https://github.com/user-attachments/assets/3a3cd84f-b4eb-4803-97ce-4177268a2228
@@ -16,12 +16,7 @@ https://github.com/user-attachments/assets/3a3cd84f-b4eb-4803-97ce-4177268a2228
 
 ```mermaid
 flowchart LR
-  subgraph UI["Front - Mission Control (Vite/React)"]
-    A1[HealthStatus] -->|"GET /health, GET /queues"| AdminApi
-    A2[OrderForm] -->|"PUT /orders/{id}"| OrderApi
-    A3[DLQManager] -->|"POST /dlq/replay"| AdminApi
-    A4[QueueMonitor] -->|"GET /queues"| AdminApi
-  end
+  Console["Console (React)"] -->|"GET /api/status, reenviar, descartar"| AdminApi
 
   OrderApi[["Order API (.NET)"]] -->|"publish OrderCreated"| RabbitMQ[(RabbitMQ)]
   RabbitMQ -->|"consume"| BillingWorker[["Billing Worker (.NET + EF/PostgreSQL)"]]
@@ -46,7 +41,7 @@ flowchart LR
 - **.NET 10** (Minimal APIs & Worker Service), **MassTransit**, **RabbitMQ**
 - **EF Core + PostgreSQL** (idempotência por `OrderId`)
 - **OpenTelemetry** → **Jaeger**
-- **Vite + React + TS + Tailwind** (dashboard)
+- **React 19 + TypeScript + Vite + TanStack Query** (console), com CSS Modules
 - **Docker Compose** (RabbitMQ + PostgreSQL + Jaeger)
 
 ## 🗂️ Estrutura (resumo) 🗂️
@@ -61,13 +56,13 @@ Mission-Control/
     NotifierWorker/
     AdminApi/                       # falhas guardadas, reenvio, filas
     Shared.Contracts/               # eventos: OrderCreated, BillingCompleted
-  front/                            # Vite/React dashboard
+  front/                            # console de plantão
 ```
 
 ## ✅ Pré-requisitos ✅
 
 - **.NET 10 SDK**
-- **Node 18+** e **npm**
+- **Node 24.15+** e **npm**
 - **Docker Desktop** em execução
 
 ## 🚀 Subir infraestrutura 🚀
@@ -78,27 +73,6 @@ docker compose up -d
 # RabbitMQ UI: http://localhost:15672  (mission/mission)
 # Jaeger UI:   http://localhost:16686
 ```
-
-## 🔓 CORS nas APIs 🔓
-
-Em **OrderApi/Program.cs** e **AdminApi/Program.cs** (após `CreateBuilder`):
-
-```csharp
-builder.Services.AddCors(opt =>
-{
-    opt.AddPolicy("dev", p => p
-        .WithOrigins("http://localhost:5173")
-        .AllowAnyHeader()
-        .AllowAnyMethod());
-});
-```
-
-Antes de mapear rotas:
-```csharp
-app.UseCors("dev");
-```
-
-> Workers não precisam de CORS.
 
 ## ▶️ Executar serviços (.NET) — 5 terminais ▶️
 
@@ -142,7 +116,7 @@ $env:RABBITMQ__PASSWORD="mission"
 dotnet run --project .\src\AdminApi\AdminApi.csproj
 ```
 
-## 🖥️ Front (dashboard) 🖥️
+## 🖥️ Console 🖥️
 
 ```powershell
 cd C:\...\Mission-Control\front
@@ -150,14 +124,12 @@ npm install
 npm run dev
 # http://localhost:5173
 ```
-No painel **Configurações**:
-- **Order API URL:** `http://localhost:5000`
-- **Admin API URL:** `http://localhost:5080`
+Ele só fala com a AdminApi, pelo mesmo endereço (o Vite repassa `/api` para a porta 5080).
 
 ## 🧪 Testes 🧪
 
 ### 1) Fluxo (publish → consume → publish → consume)
-1. No front, **Criar Novo Pedido** (ex.: amount `123.45`).
+1. Envie um pedido com `PUT /orders/{id}` (exemplo no item 2).
 2. `OrderApi` publica **OrderCreated** → `BillingWorker` consome, registra em `charges` e publica **BillingCompleted** → `NotifierWorker` consome e grava um aviso por pedido (nenhum e-mail é enviado).
 3. Em `http://localhost:16686`, veja o trace (`order-api` → `billing-worker` → `notifier-worker`).
 
@@ -175,7 +147,7 @@ O provedor de pagamento é um simulador e muda de comportamento sem reiniciar na
 ```powershell
 Invoke-RestMethod -Method PUT http://localhost:5030/simulation -Body '{"scenario":"ContractChanged"}' -ContentType "application/json"
 ```
-Crie um pedido. A cobrança falha na primeira tentativa, sai da fila de erro e fica guardada no console. Volte o cenário para `Normal` e reenvie:
+Envie um pedido. A cobrança falha na primeira tentativa e aparece no console, que diz o que houve e o que fazer. Volte o cenário para `Normal` e reenvie por lá, ou por aqui:
 ```powershell
 $grupo = (Invoke-RestMethod http://localhost:5080/api/failures)[0]
 $falha = (Invoke-RestMethod "http://localhost:5080/api/failures/messages?queue=$($grupo.queue)&errorType=$($grupo.errorType)").messages[0]
@@ -199,7 +171,6 @@ O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mo
   - `GET /api/resends/{id}` → quantas foram devolvidas, concluídas, e quantas voltaram a falhar
   - `POST /api/resends/{id}/stop` → o que ainda não saiu fica em aberto
   - `POST /api/discards` e `POST /api/failures/{id}/discard` → tira da tela com um motivo; `POST /api/discards/{id}/restore` traz de volta
-  - `GET /queues` → filas (via RabbitMQ Management API)
 
 ## 🌱 Variáveis de ambiente (resumo) 🌱
 
@@ -213,9 +184,8 @@ O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mo
 ## 🧯 Troubleshooting 🧯
 
 - **`npm i` ENOENT** → rode dentro de `front\` (onde existe `package.json`).
-- **CORS bloqueando fetch** → confirme `app.UseCors("dev")` nas APIs e origem `http://localhost:5173`.
 - **RabbitMQ indisponível** → `docker compose up -d` e aguarde uns 15s.
-- **/queues 401** na AdminApi → confira `RABBITMQ__USERNAME/PASSWORD` (mission/mission).
+- **"O RabbitMQ não responde"** com ele no ar → confira `RABBITMQ__USERNAME/PASSWORD` (mission/mission).
 - **Jaeger vazio** → confira `OTEL_EXPORTER_OTLP_ENDPOINT` em **todas** as apps.
 - **Portas ocupadas** → altere `ASPNETCORE_URLS` ou encerre processos que usam 5000/5080.
 
