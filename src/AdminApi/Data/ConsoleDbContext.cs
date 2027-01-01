@@ -8,6 +8,8 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
 {
     public DbSet<Failure> Failures => Set<Failure>();
     public DbSet<FailureEvent> FailureEvents => Set<FailureEvent>();
+    public DbSet<Resend> Resends => Set<Resend>();
+    public DbSet<ResendItem> ResendItems => Set<ResendItem>();
 
     /// <summary>
     /// Stores a failure, or reopens the one already there. Only a copy that was resent as many
@@ -34,8 +36,8 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
             WHERE failures.status IN ('Resent', 'Done') AND failures.times_resent = excluded.times_resent
             RETURNING id
         )
-        INSERT INTO failure_events (failure_id, at, kind, detail)
-        SELECT id, {failed.FailedAt}, 'Failed', {failed.ErrorType} FROM kept
+        INSERT INTO failure_events (failure_id, at, kind, times_resent, detail)
+        SELECT id, {failed.FailedAt}, 'Failed', {failed.TimesResent}, {failed.ErrorType} FROM kept
         """, cancel);
 
     /// <summary>
@@ -51,8 +53,8 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
                 status = 'Open' AND times_resent < {timesResent})
             RETURNING id
         )
-        INSERT INTO failure_events (failure_id, at, kind)
-        SELECT id, {at}, 'Done' FROM closed
+        INSERT INTO failure_events (failure_id, at, kind, times_resent)
+        SELECT id, {at}, 'Done', {timesResent} FROM closed
         """, cancel);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -71,6 +73,19 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
             failure.HasMany(f => f.Events).WithOne().HasForeignKey(e => e.FailureId);
         });
         modelBuilder.Entity<FailureEvent>(item => item.Property(e => e.Kind).HasConversion<string>());
+        modelBuilder.Entity<Resend>(resend =>
+        {
+            resend.HasKey(r => r.Id);
+            resend.Property(r => r.Id).ValueGeneratedNever();
+            resend.HasIndex(r => new { r.Queue, r.ErrorType }).IsUnique().HasFilter("finished_at IS NULL");
+            resend.HasMany(r => r.Items).WithOne().HasForeignKey(i => i.ResendId);
+        });
+        modelBuilder.Entity<ResendItem>(item =>
+        {
+            item.HasKey(i => new { i.ResendId, i.FailureId });
+            item.Property(i => i.State).HasConversion<string>();
+            item.HasIndex(i => new { i.Position, i.ResendId }).HasFilter("state = 'Pending'");
+        });
         modelBuilder.UseSnakeCase();
     }
 }

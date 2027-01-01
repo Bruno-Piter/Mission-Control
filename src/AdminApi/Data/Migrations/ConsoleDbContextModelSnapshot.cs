@@ -148,11 +148,81 @@ namespace AdminApi.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("kind");
 
+                    b.Property<int>("TimesResent")
+                        .HasColumnType("integer")
+                        .HasColumnName("times_resent");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FailureId");
 
                     b.ToTable("failure_events");
+                });
+
+            modelBuilder.Entity("AdminApi.Data.Resend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ErrorType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("error_type");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Queue")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("queue");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Queue", "ErrorType")
+                        .IsUnique()
+                        .HasFilter("finished_at IS NULL");
+
+                    b.ToTable("resends");
+                });
+
+            modelBuilder.Entity("AdminApi.Data.ResendItem", b =>
+                {
+                    b.Property<Guid>("ResendId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resend_id");
+
+                    b.Property<Guid>("FailureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("failure_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<int?>("TimesResent")
+                        .HasColumnType("integer")
+                        .HasColumnName("times_resent");
+
+                    b.HasKey("ResendId", "FailureId");
+
+                    b.HasIndex("FailureId");
+
+                    b.HasIndex("Position", "ResendId")
+                        .HasFilter("state = 'Pending'");
+
+                    b.ToTable("resend_items");
                 });
 
             modelBuilder.Entity("AdminApi.Data.FailureEvent", b =>
@@ -164,9 +234,31 @@ namespace AdminApi.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AdminApi.Data.ResendItem", b =>
+                {
+                    b.HasOne("AdminApi.Data.Failure", "Failure")
+                        .WithMany()
+                        .HasForeignKey("FailureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AdminApi.Data.Resend", null)
+                        .WithMany("Items")
+                        .HasForeignKey("ResendId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Failure");
+                });
+
             modelBuilder.Entity("AdminApi.Data.Failure", b =>
                 {
                     b.Navigation("Events");
+                });
+
+            modelBuilder.Entity("AdminApi.Data.Resend", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

@@ -12,7 +12,7 @@ namespace AdminApi.Failures;
 public sealed partial class FailureIntake(
     IServiceScopeFactory scopes, BrokerConnections broker, ManagementApi management, TimeProvider clock, ILogger<FailureIntake> log) : BackgroundService
 {
-    static readonly TimeSpan LookForQueuesEvery = TimeSpan.FromSeconds(2);
+    static readonly TimeSpan LookForQueuesEvery = TimeSpan.FromSeconds(1);
     static readonly TimeSpan WaitForDatabase = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

@@ -1,4 +1,6 @@
 using System.Data.Common;
+using AdminApi.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace IntegrationTests.Support;
@@ -13,14 +15,29 @@ sealed class BrokenWrites : DbCommandInterceptor
         Broken ? throw new InvalidOperationException("a defect in this version") : ValueTask.FromResult(result);
 }
 
-/// <summary>Loses the next commit, as a process that dies right before it would.</summary>
-sealed class LosesACommit : DbTransactionInterceptor
+/// <summary>
+/// Hangs in the worst moment of a resend: the message is already in the queue and the note about
+/// it is not saved. Lasts until it is released or the process is stopped.
+/// </summary>
+sealed class StallsWhileResending(int after) : SaveChangesInterceptor
 {
-    int _armed;
+    readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    int _sent;
 
-    public void Arm() => _armed = 1;
+    public Task Reached => _reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
-    public override ValueTask<InterceptionResult> TransactionCommittingAsync(
-        DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
-        Interlocked.Exchange(ref _armed, 0) == 1 ? throw new IOException("the process is gone") : ValueTask.FromResult(result);
+    public void Release() => _released.TrySetResult();
+
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context!.ChangeTracker.Entries<ResendItem>().Any(item => item.State is EntityState.Modified) && _sent++ == after)
+        {
+            _reached.TrySetResult();
+            await _released.Task.WaitAsync(cancellationToken);
+        }
+
+        return result;
+    }
 }

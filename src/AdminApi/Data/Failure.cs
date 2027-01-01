@@ -40,6 +40,10 @@ public sealed class FailureEvent
     public Guid FailureId { get; init; }
     public required DateTimeOffset At { get; init; }
     public required FailureEventKind Kind { get; init; }
+
+    /// <summary>How many times the message had been resent by then, which ties a result to its resend.</summary>
+    public required int TimesResent { get; init; }
+
     public string? Detail { get; init; }
 }
 

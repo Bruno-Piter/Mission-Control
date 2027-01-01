@@ -29,5 +29,8 @@ static class Caller
     public static Task<HttpResponseMessage> Post(this WebApplication service, string path) =>
         Http.PostAsync(Address(service, path), null);
 
+    public static Task<HttpResponseMessage> Post<T>(this WebApplication service, string path, T body) =>
+        Http.PostAsJsonAsync(Address(service, path), body, Json);
+
     static Uri Address(WebApplication service, string path) => new(new Uri(service.Urls.First()), path);
 }

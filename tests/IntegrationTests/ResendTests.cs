@@ -1,4 +1,3 @@
-using System.Net;
 using AdminApi.Data;
 using AdminApi.Failures;
 using IntegrationTests.Support;
@@ -13,6 +12,7 @@ using Shared.Contracts;
 
 namespace IntegrationTests;
 
+/// <summary>What happens to one message that somebody puts back in its queue.</summary>
 public sealed class ResendTests
 {
     const string Queue = "billing-ordercreated";
@@ -31,7 +31,7 @@ public sealed class ResendTests
         var failure = await OnlyFailure(console);
 
         sandbox.Provider.Scenario = Scenario.Normal;
-        Assert.Equal(HttpStatusCode.NoContent, (await console.Post($"api/failures/{failure.Id}/resend")).StatusCode);
+        await console.Resend(failure.Id).Accepted();
 
         await Eventually.Is(async () => (await console.GetFailure(failure.Id)).Status is FailureStatus.Done, () => "the failure to be closed");
         Assert.Equal(
@@ -54,12 +54,34 @@ public sealed class ResendTests
         await sandbox.Publish(AnOrder());
         var failure = await OnlyFailure(console);
 
-        await console.Post($"api/failures/{failure.Id}/resend");
+        await console.Resend(failure.Id).Accepted();
 
-        await Eventually.Is(async () => (await OnlyFailure(console)) is { TimesFailed: 2, Status: FailureStatus.Open }, () => "the same failure, now for the second time");
+        await Eventually.Is(async () => (await console.GetFailure(failure.Id)).Events.Count == 3, () => "the second failure");
         Assert.Equal(
             [FailureEventKind.Failed, FailureEventKind.Resent, FailureEventKind.Failed],
             (await console.GetFailure(failure.Id)).Events.Select(e => e.Kind));
+        Assert.Equal((failure.Id, FailureStatus.Open, 2), await OnlyFailure(console) is var again ? (again.Id, again.Status, again.TimesFailed) : default);
+    }
+
+    [Fact]
+    public async Task A_message_that_fails_again_before_its_resend_is_noted_down_still_reopens()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartBilling();
+        var stall = new StallsWhileResending(after: 0);
+        var console = await sandbox.StartConsole(builder => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(stall)));
+        sandbox.Provider.Scenario = Scenario.ContractChanged;
+        await sandbox.Publish(AnOrder());
+        var failure = await OnlyFailure(console);
+
+        await console.Resend(failure.Id).Accepted();
+        await stall.Reached;
+        await Eventually.Is(
+            async () => await sandbox.Scalar<long>("console", "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1,
+            () => "the second failure to wait for the row");
+        stall.Release();
+
+        await Eventually.Is(async () => await OnlyFailure(console) is { Status: FailureStatus.Open, TimesFailed: 2 }, () => "the failure to be open again");
     }
 
     [Fact]
@@ -69,8 +91,9 @@ public sealed class ResendTests
         var (console, failure) = await AFailureWithBillingStopped(sandbox);
         await sandbox.Delete(Queue);
 
-        Assert.Equal(HttpStatusCode.Conflict, (await console.Post($"api/failures/{failure.Id}/resend")).StatusCode);
+        var resend = await console.Finished(await console.Resend(failure.Id).Accepted());
 
+        Assert.Equal((0, 1), (resend.Sent, resend.Refused));
         Assert.Equal(FailureStatus.Open, (await OnlyFailure(console)).Status);
     }
 
@@ -81,25 +104,13 @@ public sealed class ResendTests
         var (console, failure) = await AFailureWithBillingStopped(sandbox);
         var messageId = (await console.GetFailure(failure.Id)).MessageKey;
 
-        await console.Post($"api/failures/{failure.Id}/resend");
+        await console.Finished(await console.Resend(failure.Id).Accepted());
 
         var message = await sandbox.Take(Queue);
         Assert.NotNull(message);
         Assert.Equal((DeliveryModes.Persistent, messageId), (message.BasicProperties.DeliveryMode, message.BasicProperties.MessageId));
         Assert.DoesNotContain(message.BasicProperties.Headers!.Keys, header => header.StartsWith("MT-Fault", StringComparison.Ordinal));
         Assert.Contains("MT-Activity-Id", message.BasicProperties.Headers!.Keys);
-    }
-
-    [Fact]
-    public async Task Ten_people_resending_the_same_failure_send_it_once()
-    {
-        await using var sandbox = await Sandbox.Create();
-        var (console, failure) = await AFailureWithBillingStopped(sandbox);
-
-        var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => console.Post($"api/failures/{failure.Id}/resend")));
-
-        Assert.Single(answers, answer => answer.StatusCode == HttpStatusCode.NoContent);
-        Assert.Equal(1u, await sandbox.Depth(Queue));
     }
 
     [Fact]
@@ -116,27 +127,29 @@ public sealed class ResendTests
         var failure = await OnlyFailure(console);
 
         defect.Broken = false;
-        await console.Post($"api/failures/{failure.Id}/resend");
+        await console.Resend(failure.Id).Accepted();
 
         await notified.Wait(1);
         Assert.Single(others.Received);
     }
 
     [Fact]
-    public async Task A_console_that_dies_after_sending_learns_later_that_the_message_was_processed()
+    public async Task A_message_that_was_processed_closes_its_failure_even_if_the_note_about_the_resend_was_lost()
     {
         await using var sandbox = await Sandbox.Create();
         await sandbox.Subscribe<BillingCompleted>();
         await sandbox.StartBilling();
-        var crash = new LosesACommit();
-        var console = await sandbox.StartConsole(builder => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(crash)));
+        var stall = new StallsWhileResending(after: 0);
+        var console = await sandbox.StartConsole(builder => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(stall)));
         sandbox.Provider.Scenario = Scenario.ContractChanged;
         await sandbox.Publish(AnOrder());
         var failure = await OnlyFailure(console);
 
         sandbox.Provider.Scenario = Scenario.Normal;
-        crash.Arm();
-        Assert.Equal(HttpStatusCode.InternalServerError, (await console.Post($"api/failures/{failure.Id}/resend")).StatusCode);
+        await console.Resend(failure.Id).Accepted();
+        await stall.Reached;
+        await console.StopAsync();
+        console = await sandbox.StartConsole();
 
         await Eventually.Is(async () => (await console.GetFailure(failure.Id)).Status is FailureStatus.Done, () => "the failure to be closed");
     }
@@ -152,11 +165,8 @@ public sealed class ResendTests
         return (console, failure);
     }
 
-    static async Task<FailureItem> OnlyFailure(WebApplication console)
-    {
-        await Eventually.Is(async () => await console.GetGroups() is [{ Open: 1 }], () => "one open failure");
-        return Assert.Single(await console.GetMessages((await console.GetGroups())[0]));
-    }
+    static async Task<FailureItem> OnlyFailure(WebApplication console) =>
+        Assert.Single(await console.GetMessages(await console.OnlyGroup(open: 1)));
 
     static OrderCreated AnOrder() => new(Guid.CreateVersion7(), "ana", 120, "card", DateTimeOffset.UtcNow);
 }

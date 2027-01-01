@@ -27,9 +27,9 @@ public static class AdminHost
         });
         builder.Services.AddSingleton<BrokerConnections>();
         builder.Services.AddSingleton<QueueWriter>();
-        builder.Services.AddScoped<Resender>();
         builder.Services.AddLongLivedHttpClient<ManagementApi>();
         builder.Services.AddHostedService<FailureIntake>();
+        builder.Services.AddHostedService<ResendRunner>();
         builder.Services.AddProblemDetails();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
@@ -44,6 +44,7 @@ public static class AdminHost
         app.UseCors();
         app.MapHealth();
         app.MapFailures();
+        app.MapResends();
         app.MapGet("/queues", (ManagementApi management, CancellationToken cancel) => management.Queues(cancel));
         return app;
     }

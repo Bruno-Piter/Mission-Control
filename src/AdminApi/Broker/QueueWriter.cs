@@ -2,12 +2,11 @@ using RabbitMQ.Client;
 
 namespace AdminApi.Broker;
 
-/// <summary>Writes to a queue and only returns when the broker says it has the message.</summary>
+/// <summary>Writes to a queue and only returns when the broker says it has the message. For one caller at a time.</summary>
 public sealed class QueueWriter(BrokerConnections broker) : IAsyncDisposable
 {
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
-    readonly SemaphoreSlim _turn = new(1);
     IConnection? _connection;
     IChannel? _channel;
 
@@ -17,20 +16,12 @@ public sealed class QueueWriter(BrokerConnections broker) : IAsyncDisposable
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         deadline.CancelAfter(Patience);
 
-        await _turn.WaitAsync(deadline.Token);
-        try
-        {
-            var channel = await Open(deadline.Token);
+        var channel = await Open(deadline.Token);
 
-            // To the queue and not to the exchange of the event, where the services that had no
-            // problem with the message would get it again. Mandatory, or a queue that no longer
-            // exists would swallow it with a confirm.
-            await channel.BasicPublishAsync(exchange: "", routingKey: queue, mandatory: true, properties, body, deadline.Token);
-        }
-        finally
-        {
-            _turn.Release();
-        }
+        // Straight to the queue. Through the exchange of the event, the services that had no problem
+        // with the message would get it again. Mandatory, or a queue that no longer exists would
+        // swallow it with a confirm.
+        await channel.BasicPublishAsync(exchange: "", routingKey: queue, mandatory: true, properties, body, deadline.Token);
     }
 
     async Task<IChannel> Open(CancellationToken cancel)
@@ -55,9 +46,5 @@ public sealed class QueueWriter(BrokerConnections broker) : IAsyncDisposable
             await _connection.DisposeAsync();
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await Close();
-        _turn.Dispose();
-    }
+    public async ValueTask DisposeAsync() => await Close();
 }

@@ -153,14 +153,16 @@ public sealed class Sandbox : IAsyncDisposable
         foreach (var wire in _wires)
             await wire.DisposeAsync();
 
-        using var deleted = await Admin.DeleteAsync($"api/vhosts/{_name}");
+        // All at once: each drop waits for a checkpoint, and this way they share it.
+        await Task.WhenAll([Admin.DeleteAsync($"api/vhosts/{_name}"), .. _databases.Select(Drop)]);
+    }
+
+    static async Task Drop(string database)
+    {
         await using var server = new NpgsqlConnection(ConnectionString("postgres", null));
         await server.OpenAsync();
-        foreach (var database in _databases)
-        {
-            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", server);
-            await drop.ExecuteNonQueryAsync();
-        }
+        await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", server);
+        await drop.ExecuteNonQueryAsync();
     }
 
     Task<IConnection> Connect() => new ConnectionFactory { Uri = new Uri(Broker, _name) }.CreateConnectionAsync();

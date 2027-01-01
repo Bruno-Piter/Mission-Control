@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using AdminApi.Data;
-using AdminApi.Resending;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdminApi.Failures;
@@ -17,7 +16,6 @@ public static class FailureEndpoints
         failures.MapGet("/", (ConsoleDbContext db, CancellationToken cancel) => db.UnsettledGroups().ToListAsync(cancel));
         failures.MapGet("/messages", Messages);
         failures.MapGet("/{id:guid}", Find);
-        failures.MapPost("/{id:guid}/resend", Resend);
     }
 
     /// <summary>
@@ -64,14 +62,6 @@ public static class FailureEndpoints
                 JsonSerializer.Deserialize<Dictionary<string, string?>>(failure.Headers)!,
                 [.. failure.Events.OrderBy(e => e.Id).Select(e => new FailureEventView(e.At, e.Kind, e.Detail))]));
     }
-
-    static async Task<IResult> Resend(Guid id, Resender resender, CancellationToken cancel) =>
-        await resender.Resend(id, cancel) switch
-        {
-            ResendResult.Sent => Results.NoContent(),
-            ResendResult.NotOpen => Results.Problem("This failure is not open.", statusCode: StatusCodes.Status409Conflict),
-            _ => Results.Problem("The queue this message came from no longer exists.", statusCode: StatusCodes.Status409Conflict)
-        };
 
     /// <summary>The message without its envelope when there is one. Otherwise whatever came, as text.</summary>
     static string Readable(byte[] body)
