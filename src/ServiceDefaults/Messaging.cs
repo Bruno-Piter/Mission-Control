@@ -8,19 +8,13 @@ namespace ServiceDefaults;
 
 public static class Messaging
 {
-    public static void AddRabbitMqOptions(this IHostApplicationBuilder builder) =>
+    /// <param name="queue">The one queue this service reads.</param>
+    public static void AddMessaging(this IHostApplicationBuilder builder, string queue, Action<IBusRegistrationConfigurator> register)
+    {
         builder.Services.AddOptions<RabbitMqOptions>()
             .BindConfiguration(RabbitMqOptions.Section)
             .ValidateDataAnnotations()
             .ValidateOnStart();
-
-    /// <param name="queue">The one queue this service reads, or null if it only publishes.</param>
-    public static void AddMessaging(
-        this IHostApplicationBuilder builder,
-        string? queue = null,
-        Action<IBusRegistrationConfigurator>? register = null)
-    {
-        builder.AddRabbitMqOptions();
         builder.Services.AddOptions<RetryOptions>().BindConfiguration(RetryOptions.Section);
         builder.Services.TryAddSingleton(TimeProvider.System);
 
@@ -32,16 +26,13 @@ public static class Messaging
             host.StopTimeout = TimeSpan.FromSeconds(8);
         });
 
-        if (queue is not null)
-        {
-            builder.Services.AddSingleton<WaitingStatus>();
-            builder.Services.AddHealthChecks().AddCheck<WaitingStatus>("messages");
-        }
+        builder.Services.AddSingleton<WaitingStatus>();
+        builder.Services.AddHealthChecks().AddCheck<WaitingStatus>("messages");
 
         builder.Services.AddMassTransit(bus =>
         {
             bus.DisableUsageTelemetry();
-            register?.Invoke(bus);
+            register(bus);
 
             bus.UsingRabbitMq((context, rabbit) =>
             {
@@ -57,8 +48,7 @@ public static class Messaging
                 // message properties at that point and puts them back, as they were, when it sends.
                 rabbit.ConfigurePublish(pipe => pipe.UseExecute(message => message.Mandatory = true));
 
-                if (queue is not null)
-                    rabbit.ReceiveEndpoint(queue, endpoint => Configure(endpoint, context));
+                rabbit.ReceiveEndpoint(queue, endpoint => Configure(endpoint, context));
             });
         });
     }
