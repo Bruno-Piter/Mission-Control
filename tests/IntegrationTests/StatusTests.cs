@@ -160,13 +160,36 @@ public sealed class StatusTests
         await console.Shows(ConditionKind.DatabaseDown, ConditionKind.Waiting);
         sandbox.Provider.Scenario = Scenario.Normal;
         await console.Shows(ConditionKind.DatabaseDown);
-        // Each look tries to write down what is still to be written, and fails.
-        await console.LooksAgain(4);
         wire.Restore();
 
         var past = (await console.Shows()).History!.Occurrences;
         Assert.Contains(past, occurrence => occurrence is { Kind: ConditionKind.DatabaseDown, EndedAt: not null });
         Assert.Contains(past, occurrence => occurrence is { Kind: ConditionKind.Waiting, EndedAt: not null });
+    }
+
+    [Fact]
+    public async Task What_could_not_be_written_down_at_the_time_is_in_the_history_afterwards()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var orders = await sandbox.StartOrders();
+        await sandbox.StartBilling();
+        await sandbox.StartNotifier();
+        // A full disk does this: everything can be read, and nothing saved.
+        var defect = new BrokenWrites();
+        var console = await sandbox.StartConsole(
+            builder => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(defect)));
+
+        defect.Broken = true;
+        sandbox.Provider.Scenario = Scenario.Offline;
+        await PutOrders(1, orders);
+        await console.Shows(ConditionKind.Waiting);
+        sandbox.Provider.Scenario = Scenario.Normal;
+        await console.Shows();
+        defect.Broken = false;
+
+        await Eventually.Is(
+            async () => (await console.GetStatus()).History?.Occurrences.Any(past => past is { Kind: ConditionKind.Waiting, EndedAt: not null }) is true,
+            () => "the wait in the history");
     }
 
     [Fact]

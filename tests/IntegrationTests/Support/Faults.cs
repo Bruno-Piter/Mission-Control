@@ -15,6 +15,26 @@ sealed class BrokenWrites : DbCommandInterceptor
         Broken ? throw new InvalidOperationException("a defect in this version") : ValueTask.FromResult(result);
 }
 
+/// <summary>Holds each message of a resend right before its commit, until this many of them got there.</summary>
+sealed class CommitsTogether(int messages) : DbTransactionInterceptor
+{
+    readonly TaskCompletionSource _everyone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    int _here;
+
+    public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+        DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context!.ChangeTracker.Entries<ResendItem>().Any(item => item.Entity.State is ResendItemState.Sent))
+        {
+            if (Interlocked.Increment(ref _here) == messages)
+                _everyone.TrySetResult();
+            await _everyone.Task.WaitAsync(cancellationToken);
+        }
+
+        return result;
+    }
+}
+
 /// <summary>
 /// Hangs in the worst moment of a resend: the message is already in the queue and the note about
 /// it is not saved. Lasts until it is released or the process is stopped.

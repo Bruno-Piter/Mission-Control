@@ -180,6 +180,24 @@ public sealed class GroupResendTests
         Assert.Equal((uint)count, await sandbox.Depth(Queue));
     }
 
+    [Fact]
+    public async Task Two_consoles_that_send_the_last_two_messages_at_once_still_end_the_resend()
+    {
+        await using var sandbox = await Sandbox.Create();
+        var billing = await sandbox.StartBilling();
+        // To each of them, the message of the other one is still pending.
+        var together = new CommitsTogether(messages: 2);
+        void Together(WebApplicationBuilder builder) => builder.Services.ConfigureDbContext<ConsoleDbContext>(options => options.AddInterceptors(together));
+        var console = await sandbox.StartConsole(Together);
+        await sandbox.StartConsole(Together);
+        var group = await AGroupOf(2, sandbox, console);
+        await billing.StopAsync();
+
+        var resend = await console.Resend(group).Accepted();
+
+        Assert.Equal(2, (await console.Finished(resend)).Sent);
+    }
+
     static async Task<FailureGroup> AGroupOf(int count, Sandbox sandbox, WebApplication console)
     {
         sandbox.Provider.Scenario = Scenario.ContractChanged;
