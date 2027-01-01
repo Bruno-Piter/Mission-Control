@@ -50,6 +50,21 @@ public sealed class SimulationTests
     }
 
     [Fact]
+    public async Task The_statement_counts_the_calls_that_a_provider_out_of_service_turned_away()
+    {
+        await using var sandbox = await Sandbox.Create();
+        await sandbox.StartOrders();
+        await sandbox.StartBilling();
+        var console = await sandbox.StartConsole();
+
+        using var answer = await console.Post("api/simulation", new SimulationRequest("offline"));
+
+        await Eventually.Is(
+            async () => (await console.Read<SimulationState>("api/simulation")).Ledger is { Calls: > 0, Charged: 0 },
+            () => "the calls of the first attempts");
+    }
+
+    [Fact]
     public async Task A_scenario_that_does_not_exist_is_refused_before_any_order_is_sent()
     {
         await using var sandbox = await Sandbox.Create();

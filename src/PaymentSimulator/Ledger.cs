@@ -30,6 +30,9 @@ public sealed class Ledger(bool ignoreKeys = false)
             : _answers.GetOrAdd(key, _ => new Lazy<ChargeAnswer>(() => Decide(request))).Value;
     }
 
+    /// <summary>A call answered with 503, which decides nothing about the charge.</summary>
+    public void TurnAway() => Interlocked.Increment(ref _calls);
+
     public LedgerTotals Totals()
     {
         var orders = _movements.ToArray();

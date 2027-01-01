@@ -44,6 +44,7 @@ public static class SimulatorHost
         switch (switchboard.Scenario)
         {
             case Scenario.Offline:
+                ledger.TurnAway();
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
             case Scenario.ContractChanged:
