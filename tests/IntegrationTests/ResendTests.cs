@@ -76,9 +76,7 @@ public sealed class ResendTests
 
         await console.Resend(failure.Id).Accepted();
         await stall.Reached;
-        await Eventually.Is(
-            async () => await sandbox.Scalar<long>("console", "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1,
-            () => "the second failure to wait for the row");
+        await sandbox.SomebodyWaitsForARow("console");
         stall.Release();
 
         await Eventually.Is(async () => await OnlyFailure(console) is { Status: FailureStatus.Open, TimesFailed: 2 }, () => "the failure to be open again");

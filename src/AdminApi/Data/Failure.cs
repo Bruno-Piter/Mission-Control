@@ -31,6 +31,9 @@ public sealed class Failure
     public required byte[] Body { get; init; }
 
     public required string Headers { get; init; }
+
+    public Guid? DiscardId { get; init; }
+
     public List<FailureEvent> Events { get; init; } = [];
 }
 

@@ -197,6 +197,7 @@ O pedido termina no mesmo trace, e o extrato do simulador (`GET /simulation`) mo
   - `POST /api/resends` → o mesmo para um grupo: `{ "queue": "...", "errorType": "...", "upTo": "..." }`, com `limit` opcional
   - `GET /api/resends/{id}` → quantas foram devolvidas, concluídas, e quantas voltaram a falhar
   - `POST /api/resends/{id}/stop` → o que ainda não saiu fica em aberto
+  - `POST /api/discards` e `POST /api/failures/{id}/discard` → tira da tela com um motivo; `POST /api/discards/{id}/restore` traz de volta
   - `GET /queues` → filas (via RabbitMQ Management API)
 
 ## 🌱 Variáveis de ambiente (resumo) 🌱

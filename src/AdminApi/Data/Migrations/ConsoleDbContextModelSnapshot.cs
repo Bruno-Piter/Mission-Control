@@ -22,6 +22,44 @@ namespace AdminApi.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AdminApi.Data.Discard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.Property<DateTimeOffset>("DiscardedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("discarded_at");
+
+                    b.Property<string>("ErrorType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("error_type");
+
+                    b.Property<string>("Queue")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("queue");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("RestoredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("restored_at");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("discards");
+                });
+
             modelBuilder.Entity("AdminApi.Data.Failure", b =>
                 {
                     b.Property<Guid>("Id")
@@ -45,6 +83,10 @@ namespace AdminApi.Data.Migrations
                     b.Property<string>("CorrelationId")
                         .HasColumnType("text")
                         .HasColumnName("correlation_id");
+
+                    b.Property<Guid?>("DiscardId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("discard_id");
 
                     b.Property<string>("ErrorMessage")
                         .IsRequired()
@@ -110,6 +152,8 @@ namespace AdminApi.Data.Migrations
                         .HasColumnName("trace_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DiscardId");
 
                     b.HasIndex("OrderId");
 
@@ -223,6 +267,13 @@ namespace AdminApi.Data.Migrations
                         .HasFilter("state = 'Pending'");
 
                     b.ToTable("resend_items");
+                });
+
+            modelBuilder.Entity("AdminApi.Data.Failure", b =>
+                {
+                    b.HasOne("AdminApi.Data.Discard", null)
+                        .WithMany()
+                        .HasForeignKey("DiscardId");
                 });
 
             modelBuilder.Entity("AdminApi.Data.FailureEvent", b =>

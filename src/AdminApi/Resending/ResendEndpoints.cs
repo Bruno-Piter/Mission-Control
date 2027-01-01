@@ -17,9 +17,7 @@ public static class ResendEndpoints
     static async Task<IResult> ResendGroup(ResendRequest request, ConsoleDbContext db, TimeProvider clock, CancellationToken cancel) =>
         request.Limit < 1
             ? Results.Problem("The limit starts at 1.", statusCode: StatusCodes.Status400BadRequest)
-            : await Request(
-                db.Failures.Where(f => f.Queue == request.Queue && f.ErrorType == request.ErrorType && f.LastFailedAt <= request.UpTo),
-                request.Limit ?? int.MaxValue, db, clock, cancel);
+            : await Request(db.Group(request.Queue, request.ErrorType, request.UpTo), request.Limit ?? int.MaxValue, db, clock, cancel);
 
     static Task<IResult> ResendOne(Guid id, ConsoleDbContext db, TimeProvider clock, CancellationToken cancel) =>
         Request(db.Failures.Where(f => f.Id == id), 1, db, clock, cancel);
@@ -92,7 +90,7 @@ public static class ResendEndpoints
     static IResult Conflict(string reason) => Results.Problem(reason, statusCode: StatusCodes.Status409Conflict);
 }
 
-/// <param name="UpTo">The newest failure the person had on screen. What failed after it was not part of the decision.</param>
+/// <param name="UpTo">The newest failure the person had on screen.</param>
 /// <param name="Limit">How many, oldest first. Everything when absent.</param>
 public sealed record ResendRequest(string Queue, string ErrorType, DateTimeOffset UpTo, int? Limit);
 

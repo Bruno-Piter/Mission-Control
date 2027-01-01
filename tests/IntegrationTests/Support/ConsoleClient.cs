@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using AdminApi.Data;
+using AdminApi.Discarding;
 using AdminApi.Failures;
 using AdminApi.Resending;
 using Microsoft.AspNetCore.Builder;
@@ -30,6 +32,9 @@ static class ConsoleClient
 
     public static Task<HttpResponseMessage> Resend(this WebApplication console, Guid failure) =>
         console.Post($"api/failures/{failure}/resend");
+
+    public static Task<HttpResponseMessage> Discard(this WebApplication console, FailureGroup group) =>
+        console.Post("api/discards", new GroupDiscard(group.Queue, group.ErrorType, group.LastFailedAt, DiscardReason.TestData));
 
     public static async Task<Guid> Accepted(this Task<HttpResponseMessage> request)
     {

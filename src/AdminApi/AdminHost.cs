@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AdminApi.Broker;
 using AdminApi.Data;
+using AdminApi.Discarding;
 using AdminApi.Failures;
 using AdminApi.Resending;
 using MassTransit;
@@ -45,6 +46,7 @@ public static class AdminHost
         app.MapHealth();
         app.MapFailures();
         app.MapResends();
+        app.MapDiscards();
         app.MapGet("/queues", (ManagementApi management, CancellationToken cancel) => management.Queues(cancel));
         return app;
     }

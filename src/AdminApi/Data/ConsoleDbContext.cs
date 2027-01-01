@@ -10,6 +10,14 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
     public DbSet<FailureEvent> FailureEvents => Set<FailureEvent>();
     public DbSet<Resend> Resends => Set<Resend>();
     public DbSet<ResendItem> ResendItems => Set<ResendItem>();
+    public DbSet<Discard> Discards => Set<Discard>();
+
+    /// <summary>
+    /// The failures of a group that were on the screen when the decision was made. What failed
+    /// after <paramref name="upTo"/> was not part of it.
+    /// </summary>
+    public IQueryable<Failure> Group(string queue, string errorType, DateTimeOffset upTo) =>
+        Failures.Where(f => f.Queue == queue && f.ErrorType == errorType && f.LastFailedAt <= upTo);
 
     /// <summary>
     /// Stores a failure, or reopens the one already there. Only a copy that was resent as many
@@ -71,8 +79,14 @@ public class ConsoleDbContext(DbContextOptions<ConsoleDbContext> options) : DbCo
             // Read every second. Leaving the settled failures out keeps the index small.
             failure.HasIndex(f => new { f.Queue, f.ErrorType }).HasFilter("status IN ('Open', 'Resent')");
             failure.HasMany(f => f.Events).WithOne().HasForeignKey(e => e.FailureId);
+            failure.HasOne<Discard>().WithMany().HasForeignKey(f => f.DiscardId);
         });
         modelBuilder.Entity<FailureEvent>(item => item.Property(e => e.Kind).HasConversion<string>());
+        modelBuilder.Entity<Discard>(discard =>
+        {
+            discard.Property(d => d.Id).ValueGeneratedNever();
+            discard.Property(d => d.Reason).HasConversion<string>();
+        });
         modelBuilder.Entity<Resend>(resend =>
         {
             resend.HasKey(r => r.Id);

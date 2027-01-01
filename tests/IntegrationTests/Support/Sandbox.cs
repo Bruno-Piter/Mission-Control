@@ -142,6 +142,11 @@ public sealed class Sandbox : IAsyncDisposable
         return (T)(await command.ExecuteScalarAsync())!;
     }
 
+    /// <summary>Waits until a statement in this database is stuck behind a row that another one holds.</summary>
+    public Task SomebodyWaitsForARow(string database) => Eventually.Is(
+        async () => await Scalar<long>(database, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") > 0,
+        () => $"somebody to wait for a row in {database}");
+
     public async ValueTask DisposeAsync()
     {
         await Task.WhenAll(_services.Select(async service =>
