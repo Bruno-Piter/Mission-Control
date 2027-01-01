@@ -75,7 +75,11 @@ test("nothing wrong is said as nothing to do, with what happened last", () => {
     ...calmStatus.history,
     resends: [],
     discards: [],
-    occurrences: [{ ...ended, startedAt: at(13, 34), endedAt: at(13, 40) }],
+    occurrences: [
+      // Over already, and not written down as over yet.
+      { ...ended, startedAt: at(14, 5), endedAt: null },
+      { ...ended, startedAt: at(13, 34), endedAt: at(13, 40) },
+    ],
   };
 
   expect(situation(calmStatus, false)).toMatchObject({
